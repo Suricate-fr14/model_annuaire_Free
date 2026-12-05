@@ -38,7 +38,7 @@ const guide = content.guide ?? [];
       <div class="block">
         <h3>{h}</h3>
         <p>{p}</p>
-        {link && <p class="more-row"><a class="more" href={link.href}>{link.label} →</a></p>}
+        {link && <p class="more-row"><a class="more" href={link.href} rel={link.href.startsWith('/recherche') ? 'nofollow' : undefined}>{link.label} →</a></p>}
       </div>
     ))}
   </section>
@@ -52,7 +52,7 @@ const guide = content.guide ?? [];
         {content.faq.map((f, i) => (
           <details open={i < 3}>
             <summary>{f.q}</summary>
-            <p>{f.a}{f.link && <> <a href={f.link.href}>{f.link.label} →</a></>}</p>
+            <p>{f.a}{f.link && <> <a href={f.link.href} rel={f.link.href.startsWith('/recherche') ? 'nofollow' : undefined}>{f.link.label} →</a></>}</p>
           </details>
         ))}
       </>

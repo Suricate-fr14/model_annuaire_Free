@@ -92,7 +92,7 @@ if(el.href)p.link_url=el.href.split(/[?&]utm_/)[0];dataLayer.push(p)})})();`;
     <title>{title}</title>
     <meta name="description" content={description} />
     {!noindex && <link rel="canonical" href={canonical} />}
-    <meta name="robots" content={noindex ? 'noindex, follow' : 'index, follow, max-image-preview:large'} />
+    <meta name="robots" content={noindex ? (path.startsWith('/recherche') ? 'noindex, nofollow' : 'noindex, follow') : 'index, follow, max-image-preview:large'} />
     <meta property="og:type" content="website" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
