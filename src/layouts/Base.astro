@@ -35,16 +35,17 @@ const seoVars = Astro.props.seoVars ?? {};
 const shareImg = Astro.props.image || ogPathFor(Astro.url.pathname);
 const ogImage = shareImg ? (/^https?:/.test(shareImg) ? shareImg : `${ENV.siteUrl}${shareImg}`) : `${ENV.siteUrl}/icon-192.png`;
 const rawTitle = custom?.title ? fillCustom(custom.title, seoVars) : Astro.props.title;
-// Title : au-delà de 70 caractères, le suffixe « | <nom du site> » est retiré (il serait tronqué dans Google).
+// Title : au-delà de 60 caractères (environ 580 px), le suffixe « | <nom du site> » est retiré (Google le tronquerait).
 const suffix = ` | ${SITE.fullName}`;
-const title = rawTitle.length > 70 && rawTitle.endsWith(suffix) ? rawTitle.slice(0, -suffix.length) : rawTitle;
+const title = rawTitle.length > 60 && rawTitle.endsWith(suffix) ? rawTitle.slice(0, -suffix.length) : rawTitle;
 // Description : complétée si elle est trop courte (< 70 caractères), numéro de page ajouté au-delà de la première.
 let description = custom?.description ? fillCustom(custom.description, seoVars, DESC_MAX) : Astro.props.description || SITE.description;
 if (description.length < 70) description = `${description.replace(/\s*$/, '')}${/[.!?]$/.test(description.trim()) ? '' : '.'} ${SITE.fullName}, l'annuaire des entreprises et commerces ${CITY.of} et du ${CITY.department}.`;
 if (pageNum && pageNum !== '1') description = `${description} Page ${pageNum}.`;
 // Canonical : chemin + paramètres qui changent réellement le contenu (pagination, ville), jamais les autres.
 const keep = new URLSearchParams();
-for (const k of canonicalParams) { const v = Astro.url.searchParams.get(k); if (v && !(k === 'page' && v === '1')) keep.set(k, v); }
+// Paramètres dans l'ordre de l'URL demandée : une canonical identique à l'URL est une auto-référence, pas un renvoi.
+for (const [k, v] of Astro.url.searchParams) if (canonicalParams.includes(k) && v && !keep.has(k) && !(k === 'page' && v === '1')) keep.set(k, v);
 const canonical = `${ENV.siteUrl}${canonicalPath ?? Astro.url.pathname}${keep.size ? `?${keep}` : ''}`;
 const path = Astro.url.pathname;
 const { user, flash } = Astro.locals;
@@ -90,7 +91,7 @@ if(el.href)p.link_url=el.href.split(/[?&]utm_/)[0];dataLayer.push(p)})})();`;
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    <link rel="canonical" href={canonical} />
+    {!noindex && <link rel="canonical" href={canonical} />}
     <meta name="robots" content={noindex ? 'noindex, follow' : 'index, follow, max-image-preview:large'} />
     <meta property="og:type" content="website" />
     <meta property="og:title" content={title} />

@@ -274,7 +274,9 @@ export function categoryContent(o: {
   const p3 = I.known >= 3
     ? `D'après les horaires renseignés sur ${nb(I.known, 'fiche')}, ${nb(I.sun, 'établissement')} ${I.sun > 1 ? 'ouvrent' : 'ouvre'} le dimanche${I.early.length ? ` et ${fr(I.early.length)} avant 8h en semaine` : ''}${I.closed[0]?.pct >= 15 ? ` ; le jour de fermeture le plus courant est le ${day(I.closed[0].day)}` : ''}. Le détail figure sous la liste.`
     : '';
-  const intro = [p1, [p2, p3].filter(Boolean).join(' ')].filter(Boolean);
+  // Paragraphe d'ouverture rédigé d'après les recherches réelles (catégorie sans filtre de ville seulement).
+  const lead = withCity && x.lead ? x.lead.replace('{place}', place) : '';
+  const intro = [lead, p1, [p2, p3].filter(Boolean).join(' ')].filter(Boolean);
 
   // Repères et listes
   const blocks = [...hourBlocks(I, place, withCity, seed), ...extraBlocks(I, { streets: true, place })];

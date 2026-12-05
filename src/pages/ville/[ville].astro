@@ -44,7 +44,7 @@ const jsonLd = [
   <div class="wrap">
     <header class="page-head">
       <Breadcrumb items={[{ name: 'Annuaire', href: '/annuaire' }, { name: 'Villes', href: '/villes' }, ...(uni ? [{ name: city.city, href: `/ville/${slug}` }, { name: uni.name }] : [{ name: city.city }])]} />
-      <h1>{h1}</h1>
+      <h1>{h1}{page > 1 && <> (page {page})</>}</h1>
       <p>{city.n.toLocaleString('fr-FR')} fiches. Catégories les plus représentées :</p>
     </header>
     <nav class="cats" aria-label={`Catégories à ${city.city}`}>

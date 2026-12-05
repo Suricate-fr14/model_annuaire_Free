@@ -15,6 +15,10 @@ export interface CategoryExtra {
   urgentQ?: string[];
   /** Prise en charge, remboursement. */
   refund?: string;
+  /** Title de la page catégorie (sans filtre de ville), formulé comme les recherches Google réelles. {city} = ville, {n} = nombre de fiches. */
+  title?: string;
+  /** Paragraphe d'ouverture reprenant les recherches réelles (Search Console). {place} = « à <ville> et alentour ». */
+  lead?: string;
 }
 
 export const CATEGORY_EXTRAS: Record<string, CategoryExtra> = {

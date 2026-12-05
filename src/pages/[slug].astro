@@ -145,7 +145,7 @@ const jsonLd = ficheGraph(f, { title, description, showWebsite: !!website, photo
             <Icon name="info" size={16} />
             {f.owner_id
               ? <p>Le numéro de cet établissement n'est pas encore affiché sur l'annuaire. {hasGeo && 'Utilisez l\'itinéraire pour vous rendre sur place.'}</p>
-              : <p>Le numéro de cet établissement n'est pas affiché sur l'annuaire. Vous êtes ce professionnel ? <a href={`/revendiquer/${f.slug}`}>Revendiquez gratuitement votre fiche</a> pour gérer vos coordonnées.</p>}
+              : <p>Le numéro de cet établissement n'est pas affiché sur l'annuaire. Vous êtes ce professionnel ? <a href={`/revendiquer/${f.slug}`} rel="nofollow">Revendiquez gratuitement votre fiche</a> pour gérer vos coordonnées.</p>}
           </div>
         )}
       </div>
@@ -293,7 +293,7 @@ const jsonLd = ficheGraph(f, { title, description, showWebsite: !!website, photo
               <h2>Vous êtes le responsable de {f.name} ?</h2>
               <p class="muted">Revendiquez gratuitement cette fiche pour mettre à jour vos horaires, ajouter votre logo, vos réseaux sociaux et vos services.</p>
             </div>
-            <a class="btn gradient-bg" href={`/revendiquer/${f.slug}`}>Revendiquer cette fiche</a>
+            <a class="btn gradient-bg" href={`/revendiquer/${f.slug}`} rel="nofollow">Revendiquer cette fiche</a>
           </section>
         )}
         {isOwner && !f.certified && (
@@ -349,7 +349,7 @@ const jsonLd = ficheGraph(f, { title, description, showWebsite: !!website, photo
         </section>
 
         <p class="side-links">
-          <a href={`/signaler/${f.slug}`}><Icon name="flag" size={14} /> Signaler une erreur</a>
+          <a href={`/signaler/${f.slug}`} rel="nofollow"><Icon name="flag" size={14} /> Signaler une erreur</a>
           {f.source === 'osm' && !f.owner_id && (
             <span class="muted">Données : <a href={`https://www.openstreetmap.org/${f.source_ref}`} target="_blank" rel="noopener">© OpenStreetMap</a></span>
           )}

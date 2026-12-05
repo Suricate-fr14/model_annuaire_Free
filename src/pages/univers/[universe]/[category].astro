@@ -13,6 +13,7 @@ import { collectionGraph, ficheItem } from '../../../lib/schema';
 import { seoFor } from '../../../lib/seoTemplates';
 import { sponsorsFor } from '../../../lib/sponsors';
 import { categoryContent, faqGraph } from '../../../lib/pageContent';
+import { CATEGORY_EXTRAS } from '../../../data/categoryExtras';
 import SeoContent from '../../../components/SeoContent.astro';
 
 const u = universeCounts().find((x) => x.slug === Astro.params.universe);
@@ -33,6 +34,15 @@ const seo = seoFor('categorie', {
   ville: cityName ?? CITY.area, nombre: String(total), page: page > 1 ? `(page ${page})` : '',
 });
 const desc = seo.description;
+// Catégorie filtrée par commune : non indexée si elle répète la page sans filtre (mêmes fiches) ou compte moins de
+// 3 fiches (contenu quasi dupliqué d'une commune à l'autre).
+const thinCity = Boolean(cityName) && (total < 3 || total === c.count);
+// Title formulé d'après les recherches réelles (data/categoryExtras), pour la page sans filtre ; un title saisi dans
+// Admin > SEO reste prioritaire (Base).
+const kwTitle = CATEGORY_EXTRAS[c.slug]?.title;
+const title = kwTitle && !cityName && total > 0
+  ? `${kwTitle.replace('{city}', CITY.name).replace('{n}', String(total))}${page > 1 ? ` (page ${page})` : ''}`
+  : seo.title;
 // Mises en avant sponsorisées de la catégorie (et de la ville filtrée), en première page seulement.
 const sponsored = page === 1 ? sponsorsFor({ category: c.slug, city: cityName ? city : '' }) : [];
 const qs = new URLSearchParams({ ...(cityName && { ville: city }), ...(page > 1 && { page: String(page) }) }).toString();
@@ -46,17 +56,17 @@ const jsonLd = [
 ];
 ---
 <Base
-  title={seo.title}
+  title={title}
   description={desc}
   seoVars={seo.vars}
   jsonLd={jsonLd}
-  noindex={c.count === 0 || Boolean(city && !cityName)}
+  noindex={c.count === 0 || Boolean(city && !cityName) || thinCity}
   canonicalParams={['ville', 'page']}
 >
   <div class="wrap">
     <header class="page-head">
       <Breadcrumb items={[{ name: 'Annuaire', href: '/annuaire' }, { name: u.name, href: universeUrl(u) }, { name: c.name }]} />
-      <h1>{c.name}{cityName && <> à {cityName}</>}</h1>
+      <h1>{c.name}{cityName && <> à {cityName}</>}{page > 1 && <> (page {page})</>}</h1>
       <p>{total.toLocaleString('fr-FR')} {total > 1 ? 'établissements' : 'établissement'} dans <a href={universeUrl(u)}>{u.name}</a></p>
     </header>
 
