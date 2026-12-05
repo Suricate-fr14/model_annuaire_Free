@@ -49,9 +49,9 @@ const jsonLd = [
 <Base title={`${SITE.fullName} : entreprises, commerces et professionnels ${CITY.of}`} jsonLd={jsonLd}>
   <section class="hero">
     <div class="wrap">
-      <p class="kicker">{nb(s.total, 'établissement')} · {nb(s.cities.length, 'commune')} autour de {CITY.name}</p>
+      <p class="surtitre">{nb(s.total, 'établissement')} · {nb(s.cities.length, 'commune')} autour de {CITY.name}</p>
       <h1>Trouvez les <span class="grad">pros et commerces</span> {CITY.of}<span class="dot">.</span></h1>
-      <p class="lede">Horaires d'ouverture, adresse, téléphone, itinéraire et réseaux sociaux : l'annuaire local pour contacter le bon établissement, au bon moment.</p>
+      <p class="chapo">Horaires d'ouverture, adresse, téléphone, itinéraire et réseaux sociaux : l'annuaire local pour contacter le bon établissement, au bon moment.</p>
       <div class="search"><SearchBar /></div>
       <nav class="quick" aria-label="Accès rapide">
         {quick.map((u) => <a href={universeUrl(u)} style={`--h:${u.hue}`}>{u.name}</a>)}
@@ -140,7 +140,7 @@ const jsonLd = [
 
     <section class="section pro" aria-labelledby="t-pro">
       <div class="pro-head">
-        <p class="eyebrow">Professionnels</p>
+        <p class="sur-titre-pro">Professionnels</p>
         <h2 id="t-pro">Vos clients vous cherchent à {CITY.name}. Soyez trouvé.</h2>
         <p>Votre fiche est peut-être déjà dans l'annuaire : revendiquez-la gratuitement pour mettre à jour vos horaires, vos services et vos photos. Avec Pro ou Premium, affichez vos coordonnées, votre site et votre plan d'accès, apparaissez sur Google et passez devant dans votre catégorie.</p>
       </div>
@@ -184,10 +184,10 @@ const jsonLd = [
 
 <style>
   .hero { padding: 3.5rem 0 2.5rem; text-align: center; background: radial-gradient(60rem 22rem at 50% 0%, var(--accent-soft), transparent 70%); }
-  .kicker { display: inline-block; margin: 0 0 1rem; padding: .3rem .8rem; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--accent); font-weight: 700; font-size: .85rem; }
+  .surtitre { display: inline-block; margin: 0 0 1rem; padding: .3rem .8rem; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--accent); font-weight: 700; font-size: .85rem; }
   h1 { font-size: clamp(2.2rem, 6vw, 3.9rem); line-height: 1.04; letter-spacing: -0.035em; margin: 0 auto; max-width: 18ch; }
   .grad { background: linear-gradient(135deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .lede { color: var(--muted); font-size: 1.12rem; max-width: 42rem; margin: 1.1rem auto 0; }
+  .chapo { color: var(--muted); font-size: 1.12rem; max-width: 42rem; margin: 1.1rem auto 0; }
   .search { max-width: 64rem; margin: 2rem auto 0; text-align: left; }
   .quick { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; margin-top: 1.25rem; }
   .quick a { padding: .38rem .9rem; border-radius: 999px; border: 1px solid hsl(var(--h) 45% 82%); background: hsl(var(--h) 70% 96%); color: hsl(var(--h) 45% 28%); font-size: .88rem; font-weight: 600; }
@@ -245,7 +245,7 @@ const jsonLd = [
   .towns span { color: var(--muted); font-weight: 500; font-size: .78rem; }
 
   .pro { padding: 2.2rem; border-radius: 24px; color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent-2)); box-shadow: 0 20px 40px -24px var(--accent); }
-  .eyebrow { margin: 0 0 .4rem; text-transform: uppercase; letter-spacing: .08em; font-size: .78rem; font-weight: 700; opacity: .8; }
+  .sur-titre-pro { margin: 0 0 .4rem; text-transform: uppercase; letter-spacing: .08em; font-size: .78rem; font-weight: 700; opacity: .8; }
   .pro h2 { margin: 0 0 .6rem; font-size: clamp(1.4rem, 3vw, 1.9rem); letter-spacing: -0.02em; }
   .pro-head p { margin: 0; max-width: 52rem; opacity: .92; line-height: 1.6; }
   .plans { list-style: none; margin: 1.6rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .9rem; }

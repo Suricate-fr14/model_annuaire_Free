@@ -20,6 +20,8 @@ import(pathToFileURL(path.join(root, 'dist', 'server', 'entry.mjs')).href)
     const behindTls = site && site.protocol === 'https:' && typeof PhusionPassenger !== 'undefined';
     const server = http.createServer((req, res) => {
       if (behindTls && !req.headers['x-forwarded-proto']) req.headers['x-forwarded-proto'] = 'https';
+      // Fichiers du build (/_astro/, nom avec empreinte du contenu) : cache navigateur d'un an, sans risque de version périmée.
+      if (req.url && req.url.startsWith('/_astro/')) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
       return handler(req, res);
     });
     if (typeof PhusionPassenger !== 'undefined') {

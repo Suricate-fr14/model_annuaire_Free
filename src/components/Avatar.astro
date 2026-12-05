@@ -7,13 +7,17 @@ const words = name.split(/[\s'’-]+/).map((w) => w.replace(/[^\p{L}\d]/gu, ''))
 const meaningful = words.filter((w) => !/^(le|la|les|l|de|du|des|d|et|au|aux|chez|the)$/i.test(w));
 const pick = meaningful.length ? meaningful : words;
 const initials = (pick.length > 1 ? pick[0][0] + pick[1][0] : (pick[0] ?? '?').slice(0, 2)).toUpperCase();
+// Tailles courantes en classe (CSS en cache) ; une autre taille garde la variable en ligne.
+const SIZES = [34, 44, 48, 52, 56, 64, 96];
+const sizeClass = SIZES.includes(size) ? `s${size}` : '';
+const sizeVar = sizeClass ? '' : `--s:${size}px`;
 let h = 0;
 for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 360;
 ---
 {src ? (
-  <img class="avatar" src={src} alt="" width={size} height={size} loading="lazy" style={`--s:${size}px`} />
+  <img class:list={['avatar', sizeClass]} src={src} alt="" width={size} height={size} loading="lazy" style={sizeVar || undefined} />
 ) : (
-  <span class="avatar initials" aria-hidden="true" style={`--s:${size}px;--h:${h}`}>{initials}</span>
+  <span class:list={['avatar', 'initials', sizeClass]} aria-hidden="true" style={`${sizeVar ? `${sizeVar};` : ''}--h:${h}`}>{initials}</span>
 )}
 
 <style>
@@ -21,6 +25,7 @@ for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 360;
     width: var(--s); height: var(--s); flex: none;
     border-radius: 50%; object-fit: cover;
   }
+  .s34 { --s: 34px; } .s44 { --s: 44px; } .s48 { --s: 48px; } .s52 { --s: 52px; } .s56 { --s: 56px; } .s64 { --s: 64px; } .s96 { --s: 96px; }
   .initials {
     display: inline-grid; place-items: center;
     font-weight: 700; font-size: calc(var(--s) * 0.38); letter-spacing: -0.02em;

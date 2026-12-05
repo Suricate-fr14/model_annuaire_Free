@@ -13,6 +13,8 @@ export default defineConfig({
   output: 'server',
   adapter: node({ mode: 'standalone' }),
   trailingSlash: 'never',
+  // CSS toujours en fichiers séparés (mis en cache) : le HTML de chaque page ne recopie pas les styles et le contenu arrive plus tôt.
+  build: { inlineStylesheets: 'never' },
   security: {
     // Protection CSRF : les formulaires POST doivent venir du site lui-même.
     checkOrigin: true,

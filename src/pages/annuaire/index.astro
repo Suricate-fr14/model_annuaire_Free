@@ -28,7 +28,7 @@ const jsonLd = collectionGraph({
   <div class="wrap">
     <header class="hero">
       <h1>Tous les pros {CITY.of}, <span class="grad">en un clin d'œil</span><span class="dot">.</span></h1>
-      <p class="lede">Toutes les catégories, toutes les communes et toutes les fiches de A à Z : {fr(s.total)} entreprises, commerces et professionnels à {CITY.area}, dont {fr(s.certified)} {s.certified > 1 ? 'fiches certifiées' : 'fiche certifiée'}.</p>
+      <p class="chapo">Toutes les catégories, toutes les communes et toutes les fiches de A à Z : {fr(s.total)} entreprises, commerces et professionnels à {CITY.area}, dont {fr(s.certified)} {s.certified > 1 ? 'fiches certifiées' : 'fiche certifiée'}.</p>
       <div class="search"><SearchBar /></div>
     </header>
 
@@ -84,7 +84,7 @@ const jsonLd = collectionGraph({
   .hero { padding-top: 2.5rem; }
   .grad { background: linear-gradient(135deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
   h1 { font-size: clamp(2.1rem, 5.5vw, 3.3rem); line-height: 1.05; letter-spacing: -0.035em; margin: 0 0 .7rem; }
-  .lede { color: var(--muted); font-size: 1.08rem; margin: 0; }
+  .chapo { color: var(--muted); font-size: 1.08rem; margin: 0; }
   .search { margin-top: 1.5rem; }
   .section { margin-top: 3rem; }
   .sh { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem 1rem; margin-bottom: 1rem; }
