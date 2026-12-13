@@ -5,7 +5,10 @@ import { SITE, CITY } from '../config';
 import { stats } from '../lib/fiches';
 import { collectionGraph } from '../lib/schema';
 
-const cities = stats().cities;
+const s = stats();
+const cities = s.cities;
+const top = cities.slice(0, 5).map((c) => `${c.city} (${c.n.toLocaleString('fr-FR')})`);
+const fr = (n: number) => n.toLocaleString('fr-FR');
 const jsonLd = collectionGraph({
   path: '/villes', name: `Annuaire par ville : ${CITY.area}`, description: SITE.description,
   items: cities.map((c) => ({ name: c.city, url: `/ville/${c.city_slug}` })),
@@ -18,6 +21,10 @@ const jsonLd = collectionGraph({
       <h1>Toutes les villes</h1>
       <p>{cities.length} communes autour de {CITY.name}.</p>
     </header>
+    <div class="intro">
+      <p>L'annuaire recense {fr(s.total)} entreprises, commerces et professionnels répartis dans {fr(cities.length)} communes {CITY.of} et de son agglomération.{top.length > 1 && <> Les communes les plus fournies sont {top.slice(0, -1).join(', ')} et {top[top.length - 1]}.</>}</p>
+      <p>Chaque page de commune présente ses établissements avec leur adresse, leurs horaires d'ouverture et un itinéraire, ainsi que les catégories les plus représentées. Le nombre indiqué à côté de chaque commune correspond aux fiches publiées.</p>
+    </div>
     <ul class="cities panel">
       {cities.map((c) => <li><a href={`/ville/${c.city_slug}`}>{c.city}<span>{c.n.toLocaleString('fr-FR')}</span></a></li>)}
     </ul>
@@ -25,6 +32,8 @@ const jsonLd = collectionGraph({
 </Base>
 
 <style>
+  .intro { max-width: 52rem; margin: 0 0 1.2rem; color: var(--muted); line-height: 1.6; }
+  .intro p { margin: 0 0 .6rem; }
   .cities { list-style: none; margin: 0; columns: 3 14rem; column-gap: 2rem; }
   .cities li { break-inside: avoid; }
   .cities a { display: flex; justify-content: space-between; gap: 1rem; padding: .45rem 0; border-bottom: 1px dashed var(--line); font-weight: 500; }

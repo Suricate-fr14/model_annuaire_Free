@@ -10,7 +10,7 @@ import { universeCounts, listFiches } from '../../../lib/fiches';
 import { universeUrl } from '../../../lib/taxonomy';
 import { all } from '../../../lib/db';
 import { collectionGraph, ficheItem } from '../../../lib/schema';
-import { seoFor } from '../../../lib/seoTemplates';
+import { seoFor, fitTitle } from '../../../lib/seoTemplates';
 import { sponsorsFor } from '../../../lib/sponsors';
 import { categoryContent, faqGraph } from '../../../lib/pageContent';
 import { CATEGORY_EXTRAS } from '../../../data/categoryExtras';
@@ -36,13 +36,18 @@ const seo = seoFor('categorie', {
 const desc = seo.description;
 // Catégorie filtrée par commune : non indexée si elle répète la page sans filtre (mêmes fiches) ou compte moins de
 // 3 fiches (contenu quasi dupliqué d'une commune à l'autre).
-const thinCity = Boolean(cityName) && (total < 3 || total === c.count);
+const thinCity = Boolean(cityName) && (total < 5 || total >= c.count * 0.8);
 // Title formulé d'après les recherches réelles (data/categoryExtras), pour la page sans filtre ; un title saisi dans
 // Admin > SEO reste prioritaire (Base).
 const kwTitle = CATEGORY_EXTRAS[c.slug]?.title;
 const title = kwTitle && !cityName && total > 0
   ? `${kwTitle.replace('{city}', CITY.name).replace('{n}', String(total))}${page > 1 ? ` (page ${page})` : ''}`
-  : seo.title;
+  : fitTitle([
+    seo.title,
+    `${c.name} à ${cityName ?? CITY.area} (${total})${page > 1 ? ` (page ${page})` : ''}`,
+    `${c.name} à ${cityName ?? CITY.area}${page > 1 ? ` (page ${page})` : ''}`,
+    `${c.name} à ${cityName ?? CITY.name}${page > 1 ? ` (page ${page})` : ''}`,
+  ]);
 // Mises en avant sponsorisées de la catégorie (et de la ville filtrée), en première page seulement.
 const sponsored = page === 1 ? sponsorsFor({ category: c.slug, city: cityName ? city : '' }) : [];
 const qs = new URLSearchParams({ ...(cityName && { ville: city }), ...(page > 1 && { page: String(page) }) }).toString();
@@ -60,7 +65,7 @@ const jsonLd = [
   description={desc}
   seoVars={seo.vars}
   jsonLd={jsonLd}
-  noindex={c.count === 0 || Boolean(city && !cityName) || thinCity}
+  noindex={c.count === 0 || Boolean(city && !cityName) || thinCity || page > 1}
   canonicalParams={['ville', 'page']}
 >
   <div class="wrap">

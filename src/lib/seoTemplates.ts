@@ -52,3 +52,15 @@ export function seoFor(type: TemplateType, vars: SeoVars) {
 
 /** Texte saisi (title ou description personnalisé) dans lequel les variables sont remplacées. */
 export const fillCustom = (text: string, vars: SeoVars, max = 0) => fillTemplate(text, { ...siteVars(), ...vars }, max);
+
+/**
+ * Premier title qui tient dans Google (60 caractères environ, suffixe « | site » compté à part : il est retiré par la
+ * mise en page au-delà de 60). À défaut, le dernier proposé. « 1 adresses » est corrigé au passage.
+ */
+export function fitTitle(candidates: string[], max = 60) {
+  const suffix = ` | ${SITE.fullName}`;
+  const clean = (t: string) => t.replace(/\b1 (adresses|professionnels|établissements)\b/g, (_, w: string) => `1 ${w.slice(0, -1)}`).replace(/\s{2,}/g, ' ').trim();
+  const len = (t: string) => (t.endsWith(suffix) ? t.length - suffix.length : t.length);
+  const list = candidates.filter(Boolean).map(clean);
+  return list.find((t) => len(t) <= max) ?? list[list.length - 1];
+}

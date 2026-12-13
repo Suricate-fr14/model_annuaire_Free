@@ -8,7 +8,7 @@ import { listFiches, stats } from '../../lib/fiches';
 import { universes, categoryName, categoryUrlBySlug } from '../../lib/taxonomy';
 import { all } from '../../lib/db';
 import { collectionGraph, ficheItem } from '../../lib/schema';
-import { seoFor } from '../../lib/seoTemplates';
+import { seoFor, fitTitle } from '../../lib/seoTemplates';
 import { sponsorsFor } from '../../lib/sponsors';
 import { cityContent, faqGraph } from '../../lib/pageContent';
 import SeoContent from '../../components/SeoContent.astro';
@@ -28,7 +28,11 @@ const seo = seoFor('ville', { ville: city.city, nombre: String(city.n), page: pa
 // Filtre par domaine (?univers=) : titre, H1 et description propres ; page non indexée (liste courte, déjà couverte
 // par la page de la ville et par les pages catégories filtrées par commune).
 const h1 = uni ? `${uni.name} à ${city.city}` : `Entreprises et commerces à ${city.city}`;
-const title = uni ? `${uni.name} à ${city.city} : ${total} ${total > 1 ? 'adresses' : 'adresse'}${page > 1 ? ` (page ${page})` : ''}` : seo.title;
+const title = uni ? `${uni.name} à ${city.city} : ${total} ${total > 1 ? 'adresses' : 'adresse'}${page > 1 ? ` (page ${page})` : ''}` : fitTitle([
+  seo.title,
+  `Commerces à ${city.city} : ${city.n} adresses${page > 1 ? ` (page ${page})` : ''}`,
+  `Entreprises à ${city.city}${page > 1 ? ` (page ${page})` : ''}`,
+]);
 const desc = uni ? `${uni.name} à ${city.city} : ${total} ${total > 1 ? 'professionnels' : 'professionnel'} avec horaires d'ouverture, adresses et itinéraires.` : seo.description;
 const sponsored = page === 1 && !universe ? sponsorsFor({ city: slug }) : [];
 const content = page === 1 && !universe ? cityContent(city) : { intro: [], faq: [] };
@@ -40,7 +44,7 @@ const jsonLd = [
   ...faqGraph(`${ENV.siteUrl}${Astro.url.pathname}`, content.faq),
 ];
 ---
-<Base title={title} description={desc} seoVars={seo.vars} jsonLd={jsonLd} noindex={Boolean(uni)} canonicalParams={uni ? ['univers', 'page'] : ['page']}>
+<Base title={title} description={desc} seoVars={seo.vars} jsonLd={jsonLd} noindex={Boolean(uni) || page > 1} canonicalParams={uni ? ['univers', 'page'] : ['page']}>
   <div class="wrap">
     <header class="page-head">
       <Breadcrumb items={[{ name: 'Annuaire', href: '/annuaire' }, { name: 'Villes', href: '/villes' }, ...(uni ? [{ name: city.city, href: `/ville/${slug}` }, { name: uni.name }] : [{ name: city.city }])]} />
