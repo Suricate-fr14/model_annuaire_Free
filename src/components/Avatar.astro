@@ -15,7 +15,7 @@ let h = 0;
 for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 360;
 ---
 {src ? (
-  <img class:list={['avatar', sizeClass]} src={src} alt="" width={size} height={size} loading="lazy" style={sizeVar || undefined} />
+  <img class:list={['avatar', sizeClass]} src={src} alt={`Logo ${name}`} width={size} height={size} loading="lazy" style={sizeVar || undefined} />
 ) : (
   <span class:list={['avatar', 'initials', sizeClass]} aria-hidden="true" style={`${sizeVar ? `${sizeVar};` : ''}--h:${h}`}>{initials}</span>
 )}

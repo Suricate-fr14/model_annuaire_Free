@@ -16,7 +16,7 @@ const news = activeNews(f);
 ---
 <li class:list={['frow', { rich, sponsored }]}>
   <a class:list={['row', { cert: f.certified }]} href={`/${f.slug}`} {...(sponsorId && { 'data-sponsor': sponsorId, 'data-ev': 'click_sponsored' })}>
-    {visual ? <img class="visual" src={visual} alt="" loading="lazy" width="160" height="90" /> : <Avatar name={f.name} src={f.logo} size={rich ? 64 : 46} />}
+    {visual ? <img class="visual" src={visual} alt={f.name} loading="lazy" width="160" height="90" /> : <Avatar name={f.name} src={f.logo} size={rich ? 64 : 46} />}
     <span class="txt">
       <span class="nm"><Name name={f.name} certified={f.certified} />{sponsored ? <span class="tag spon">Sponsorisé</span> : f.premium && <span class="tag prem">Premium</span>}{news && <span class="tag offer">Offre</span>}</span>
       <span class="sub">{categoryName(f.category)} · {[f.street, f.city].filter(Boolean).join(', ')}</span>

@@ -15,6 +15,8 @@ import { sponsorsFor } from '../../../lib/sponsors';
 import { categoryContent, faqGraph } from '../../../lib/pageContent';
 import { CATEGORY_EXTRAS } from '../../../data/categoryExtras';
 import SeoContent from '../../../components/SeoContent.astro';
+import Editorial from '../../../components/Editorial.astro';
+import { CATEGORY_EDITORIAL } from '../../../data/categoryEditorial';
 
 const u = universeCounts().find((x) => x.slug === Astro.params.universe);
 const c = u?.categories.find((x) => x.slug === Astro.params.category);
@@ -34,6 +36,8 @@ const seo = seoFor('categorie', {
   ville: cityName ?? CITY.area, nombre: String(total), page: page > 1 ? `(page ${page})` : '',
 });
 const desc = seo.description;
+// Texte éditorial et H1 rédigés pour la recherche visée (page sans filtre de ville).
+const editorial = !cityName ? CATEGORY_EDITORIAL[c.slug] : undefined;
 // Catégorie filtrée par commune : non indexée si elle répète la page sans filtre (mêmes fiches) ou compte moins de
 // 3 fiches (contenu quasi dupliqué d'une commune à l'autre).
 const thinCity = Boolean(cityName) && (total < 5 || total >= c.count * 0.8);
@@ -71,7 +75,7 @@ const jsonLd = [
   <div class="wrap">
     <header class="page-head">
       <Breadcrumb items={[{ name: 'Annuaire', href: '/annuaire' }, { name: u.name, href: universeUrl(u) }, { name: c.name }]} />
-      <h1>{c.name}{cityName && <> à {cityName}</>}{page > 1 && <> (page {page})</>}</h1>
+      <h1>{editorial?.h1 ?? c.name}{cityName && <> à {cityName}</>}{page > 1 && <> (page {page})</>}</h1>
       <p>{total.toLocaleString('fr-FR')} {total > 1 ? 'établissements' : 'établissement'} dans <a href={universeUrl(u)}>{u.name}</a></p>
     </header>
 
@@ -88,6 +92,7 @@ const jsonLd = [
     {items.length ? <ul class="list panel">{items.map((f) => <FicheRow fiche={f} />)}</ul> : <p class="panel muted">Aucune fiche pour l'instant.</p>}
     <Pagination page={page} total={total} perPage={SITE.perPage} url={Astro.url} />
 
+    {page === 1 && editorial && <Editorial text={editorial.text} />}
     {page === 1 && <SeoContent content={{ ...content, faq }} title={`Questions fréquentes : ${c.name.toLowerCase()} ${cityName ? `à ${cityName}` : `à ${CITY.area}`}`} />}
 
     <section class="siblings" aria-labelledby="t-siblings">

@@ -1,0 +1,32 @@
+---
+// Texte éditorial d'une page (data/categoryEditorial) : « ## » intertitre, « ### » sous-intertitre, « - » liste,
+// ligne vide = nouveau paragraphe. Une seule colonne, pleine largeur.
+interface Props { text: string }
+type Block = { t: 'h2' | 'h3' | 'p'; s: string } | { t: 'ul'; items: string[] };
+const blocks: Block[] = [];
+for (const raw of Astro.props.text.split('\n')) {
+  const line = raw.trim();
+  if (!line) continue;
+  if (line.startsWith('### ')) blocks.push({ t: 'h3', s: line.slice(4) });
+  else if (line.startsWith('## ')) blocks.push({ t: 'h2', s: line.slice(3) });
+  else if (line.startsWith('- ')) {
+    const last = blocks[blocks.length - 1];
+    if (last?.t === 'ul') last.items.push(line.slice(2)); else blocks.push({ t: 'ul', items: [line.slice(2)] });
+  } else blocks.push({ t: 'p', s: line });
+}
+---
+<section class="editorial panel">
+  {blocks.map((b) => b.t === 'ul'
+    ? <ul>{b.items.map((i) => <li>{i}</li>)}</ul>
+    : b.t === 'h2' ? <h2>{b.s}</h2> : b.t === 'h3' ? <h3>{b.s}</h3> : <p>{b.s}</p>)}
+</section>
+
+<style>
+  .editorial { margin-top: 1.25rem; line-height: 1.65; }
+  .editorial h2 { margin: 1.6rem 0 .5rem; font-size: 1.2rem; }
+  .editorial h2:first-child { margin-top: 0; }
+  .editorial h3 { margin: 1.1rem 0 .35rem; font-size: 1.02rem; }
+  .editorial p { margin: 0 0 .7rem; }
+  .editorial ul { margin: 0 0 .9rem; padding-left: 1.2rem; }
+  .editorial li { margin: .25rem 0; }
+</style>
