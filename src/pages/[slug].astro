@@ -196,7 +196,6 @@ const jsonLd = ficheGraph(f, { title, description, showWebsite: !!website, photo
               <dl class="infos">
                 {sireneRows.map(([k, v]) => <div><dt>{k}</dt><dd>{v}</dd></div>)}
               </dl>
-              <p class="src-note">Source : répertoire SIRENE (INSEE), SIRET {formatSiret(f.siret)}.</p>
             </>
           )}
         </section>
@@ -493,7 +492,6 @@ const jsonLd = ficheGraph(f, { title, description, showWebsite: !!website, photo
   .infos div:first-child { border-top: 0; padding-top: 0; }
   .infos dt { min-width: 12rem; color: var(--muted); font-size: .9rem; }
   .infos dd { margin: 0; font-weight: 600; }
-  .src-note { margin: .6rem 0 0; color: var(--muted); font-size: .8rem; }
   .refs { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; }
   .refs li { flex: 0 1 9.5rem; display: grid; gap: .45rem; justify-items: center; align-content: center; padding: .9rem .8rem; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
   .refs img { width: 100%; height: 56px; object-fit: contain; }
