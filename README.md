@@ -491,6 +491,9 @@ elle garde son nom et son adresse web (sauf `"rename": true`), ses photos et ses
 - **Fiche** : bloc « L'entreprise » (activité déclarée, ouverture de l'établissement, création de l'entreprise,
   effectif, siège ou établissement secondaire, labels RGE, Qualiopi, bio, ESS…), source citée ; données structurées
   `foundingDate`, `numberOfEmployees`, `legalName`. Le nom des dirigeants n'est jamais affiché.
+- **Changements d'enseigne** : un autre établissement actif à la même adresse (même branche si l'ancien est fermé ;
+  même activité précise et ouvert depuis moins de 18 mois s'il est encore actif, l'INSEE enregistrant les fermetures avec
+  retard) est signalé dans l'email de bilan (« Auchan → INTERMARCHE »), à vérifier : rien n'est modifié automatiquement.
 - **Libellés NAF** : `src/data/naf.ts` (INSEE, via le paquet public `@socialgouv/codes-naf`).
 
 ### Avis Google (DataForSEO)

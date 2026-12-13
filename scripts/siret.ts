@@ -11,4 +11,5 @@ const r = await syncSirene({ dryRun, log: (m) => console.log(m) });
 console.log(`${dryRun ? 'Simulation : ' : ''}${r.attached.length} SIRET ajoutés, ${r.replaced.length} SIRET fermés remplacés par l'établissement actif, ${r.refreshed} fiches vérifiées, ${r.closed.length} établissements fermés au répertoire, ${r.failed} requêtes en échec.`);
 if (dryRun && r.attached.length) console.log(`\nSIRET à ajouter :\n  ${r.attached.map((f) => `${f.name} (${f.city}) #${f.id}`).join('\n  ')}`);
 if (r.replaced.length) console.log(`\nSIRET remplacés :\n  ${r.replaced.map((f) => `${f.name} (${f.city}) #${f.id}`).join('\n  ')}`);
+if (r.successors.length) console.log(`\nChangements d'enseigne probables (à vérifier) :\n  ${r.successors.map((f) => `${f.name} (${f.city}) #${f.id} → ${f.now}`).join('\n  ')}`);
 if (r.closed.length) console.log(`\nFermés au répertoire (dépubliés seulement s'ils disparaissent aussi d'OSM ; sinon à vérifier) :\n  ${r.closed.map((f) => `${f.name} (${f.city}) #${f.id}`).join('\n  ')}`);

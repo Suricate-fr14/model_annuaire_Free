@@ -4,7 +4,8 @@
 // Établissements « non diffusibles » (opposition à la diffusion) : jamais rattachés ni affichés.
 import { NAF_LABELS } from '../data/naf.ts';
 
-const API = 'https://recherche-entreprises.api.gouv.fr/search';
+const BASE = 'https://recherche-entreprises.api.gouv.fr';
+const API = `${BASE}/search`;
 
 /** Données SIRENE gardées sur la fiche (colonne fiches.sirene, JSON). */
 export interface Sirene {
@@ -32,8 +33,8 @@ export interface Sirene {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let last = 0;
-async function search(params: Record<string, string>): Promise<any[]> {
-  const url = `${API}?${new URLSearchParams({ per_page: '10', ...params })}`;
+async function search(params: Record<string, string>, endpoint = API): Promise<any[]> {
+  const url = `${endpoint}?${new URLSearchParams({ per_page: '10', ...params })}`;
   for (let attempt = 1; ; attempt++) {
     const wait = 160 - (Date.now() - last);
     if (wait > 0) await sleep(wait);
@@ -108,17 +109,20 @@ const dist = (a: { lat: number | null; lng: number | null }, lat: number, lng: n
  * de la fiche identique à l'enseigne, au nom commercial ou à la dénomination, et même lieu (moins de 300 m, ou même
  * code postal et même numéro de rue). Plusieurs établissements possibles : aucun (cas douteux, laissé sans SIRET).
  */
-export async function matchFiche(f: { name: string; postcode: string; street: string; lat: number | null; lng: number | null }): Promise<Sirene | null> {
+export async function matchFiche(f: { name: string; postcode: string; street: string; lat: number | null; lng: number | null }, opts: { closed?: boolean } = {}): Promise<Sirene | null> {
   const key = norm(f.name);
   if (key.length < 3) return null;
-  const params: Record<string, string> = { q: f.name, etat_administratif: 'A' };
+  // closed : établissement fermé du même nom au même endroit (commerce disparu ou repris sous une autre enseigne).
+  const state = opts.closed ? 'F' : 'A';
+  // Le filtre de l'API porte sur l'entreprise (A ou C) : un établissement fermé peut appartenir à une entreprise active.
+  const params: Record<string, string> = opts.closed ? { q: f.name } : { q: f.name, etat_administratif: 'A' };
   if (/^\d{5}$/.test(f.postcode)) params.code_postal = f.postcode;
   const number = (f.street.match(/^\s*(\d+)/) ?? [])[1] ?? '';
   const found = new Map<string, Sirene>();
   for (const c of await search(params)) {
     const names = [c.nom_complet, c.nom_raison_sociale, c.sigle].filter(Boolean).map(norm);
     for (const e of c.matching_etablissements ?? []) {
-      if (e.etat_administratif !== 'A' || e.statut_diffusion_etablissement === 'P') continue;
+      if (e.etat_administratif !== state || e.statut_diffusion_etablissement === 'P') continue;
       const all = [...names, ...(e.liste_enseignes ?? []).map(norm), e.nom_commercial ? norm(e.nom_commercial) : ''].filter(Boolean);
       if (!all.includes(key)) continue;
       const s = toSirene(c, e);
@@ -128,6 +132,37 @@ export async function matchFiche(f: { name: string; postcode: string; street: st
     }
   }
   return found.size === 1 ? [...found.values()][0] : null;
+}
+
+/**
+ * Autre établissement actif à la même adresse : signe probable d'un changement d'enseigne ou de propriétaire (ex. Auchan
+ * devenu Intermarché). Établissement de la fiche fermé : même branche d'activité (2 premiers chiffres du code NAF).
+ * Établissement encore actif (l'INSEE enregistre parfois la fermeture avec retard) : même activité précise (classe NAF,
+ * ex. 47.11) et ouvert depuis moins de 18 mois, pour ne pas confondre avec les voisins d'un centre commercial.
+ * Rend son enseigne (ou sa dénomination), à vérifier par l'admin : rien n'est modifié automatiquement.
+ */
+export async function nearbySuccessor(old: Sirene): Promise<{ label: string; siret: string } | null> {
+  if (old.lat == null || old.lng == null || !old.naf) return null;
+  const recent = new Date(Date.now() - 548 * 864e5).toISOString().slice(0, 10);
+  const oldSign = norm(old.signs[0] || old.name);
+  // Rue de l'adresse (sans numéro, ni boîte postale) : un établissement déclaré sans numéro est placé au milieu de la rue.
+  const street = (a: string) => norm(a.replace(/\b(CD|BP|CS)\s*\d+\b/gi, '').replace(/^\s*\d+\s*(BIS|TER)?\b/i, ''));
+  const params: Record<string, string> = { lat: String(old.lat), long: String(old.lng), radius: '0.5', per_page: '25' };
+  // Même classe d'activité (ex. 47.11 : supermarchés), sous-classes A à Z.
+  if (old.active) params.activite_principale = Object.keys(NAF_LABELS).filter((k) => k.startsWith(old.naf.slice(0, 5))).join(',') || old.naf;
+  for (const c of await search(params, `${BASE}/near_point`)) {
+    for (const e of c.matching_etablissements ?? []) {
+      if (e.siret === old.siret || e.etat_administratif !== 'A' || e.statut_diffusion_etablissement === 'P') continue;
+      const naf = String(e.activite_principale ?? '');
+      if (old.active ? naf.slice(0, 5) !== old.naf.slice(0, 5) || String(e.date_creation ?? '') < recent : naf.slice(0, 2) !== old.naf.slice(0, 2)) continue;
+      const s = toSirene(c, e);
+      const sameStreet = s.postcode === old.postcode && street(s.address) === street(old.address);
+      if (dist(s, old.lat, old.lng) > (sameStreet ? 500 : 150)) continue;
+      const label = s.signs[0] || s.name;
+      if (label && norm(label) !== oldSign) return { label, siret: s.siret };
+    }
+  }
+  return null;
 }
 
 // ---------- Affichage ----------

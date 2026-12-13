@@ -44,7 +44,7 @@ export function emailSamples(): Sample[] {
     s('gift', 'Relances', 'J-7 avant la fin d’une formule offerte', E.giftEnding(name, { ...f, gift_plan: 'premium' }, until)),
     s('osm', 'Administration', 'Fin de la mise à jour mensuelle des entreprises (aux administrateurs)', E.osmRefreshReport({
       created: 104, updated: 2977, removed: 37, duplicates: 3, republished: 2,
-      sireneAttached: 1840, sireneClosed: 12, sireneFailed: 0, sireneClosedList: ['Boutique Fermée (Caen)'], flagged: [{ id: f.id, name: f.name, city: f.city }], protectedCount: 41, published: 3082, before: 3013, minutes: 6, guard: false,
+      sireneAttached: 1840, sireneClosed: 12, sireneFailed: 0, sireneClosedList: ['Boutique Fermée (Caen)'], flagged: [{ id: f.id, name: f.name, city: f.city }], successors: [{ id: f.id, name: 'Auchan', city: 'Fleury-sur-Orne', now: 'INTERMARCHE' }], protectedCount: 41, published: 3082, before: 3013, minutes: 6, guard: false,
       createdList: ['Original Farmer (Caen)', 'Pomme de Pain (Giberville)'], removedList: ['Boutique Exemple (Caen)'], duplicatesList: ['MMA (Caen)'], republishedList: ['Café Démo (Ifs)'],
     })),
     s('news', 'Relances', 'Actualité terminée depuis moins de 7 jours', E.newsExpired(name, { ...f, news_title: f.news_title || '-10 % en octobre', news_until: new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10) })),

@@ -510,6 +510,7 @@ if (dryRun) {
   if (republishedNames.length) console.log(`\nÀ republier :\n  ${republishedNames.join('\n  ')}`);
   if (sir.attached.length) console.log(`\nSIRET à ajouter :\n  ${sir.attached.map((r) => `${r.name} (${r.city}) #${r.id}`).join('\n  ')}`);
   if (sireneClosed.length) console.log(`\nFermées au répertoire SIRENE, à dépublier :\n  ${sireneClosed.map((r) => `${r.name} (${r.city}) #${r.id}`).join('\n  ')}`);
+  if (sir.successors.length) console.log(`\nChangements d'enseigne probables (à vérifier) :\n  ${sir.successors.map((r) => `${r.name} (${r.city}) #${r.id} → ${r.now}`).join('\n  ')}`);
   if (flagged.length) console.log(`\nFermées au répertoire SIRENE mais gardées en ligne (à vérifier) :\n  ${flagged.map((r) => `${r.name} (${r.city}) #${r.id}`).join('\n  ')}`);
   if (dupRemoved.length) console.log(`\nDoublons à dépublier :\n  ${dupRemoved.map((r) => `${r.name} (${r.city}) #${r.id}`).join('\n  ')}`);
   if (removed.length) console.log(`\nÀ dépublier :\n  ${removed.map((r) => `${r.name} (${r.city}) #${r.id}`).join('\n  ')}`);
@@ -521,7 +522,8 @@ if (dryRun) {
       created, updated, removed: removed.length, duplicates: dupRemoved.length, republished,
       sireneAttached: sir.attached.length, sireneClosed: sireneClosed.length, sireneFailed: sir.failed,
       sireneClosedList: sireneClosed.slice(0, 100).map((r) => `${r.name} (${r.city})`),
-      flagged: flagged.map((r) => ({ id: r.id, name: r.name, city: r.city })), protectedCount: skipped, published: countPublished(), before,
+      flagged: flagged.map((r) => ({ id: r.id, name: r.name, city: r.city })),
+      successors: sir.successors.map((r) => ({ id: r.id, name: r.name, city: r.city, now: r.now })), protectedCount: skipped, published: countPublished(), before,
       minutes: Math.round((Date.now() - started) / 60000), guard,
       createdList: createdNames.slice(0, 100), removedList: removed.slice(0, 100).map((r) => `${r.name} (${r.city})`), duplicatesList: dupRemoved.slice(0, 100).map((r) => `${r.name} (${r.city})`), republishedList: republishedNames.slice(0, 100),
     });

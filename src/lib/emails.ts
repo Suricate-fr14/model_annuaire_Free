@@ -348,6 +348,8 @@ export interface OsmReport {
   sireneAttached: number; sireneClosed: number; sireneFailed: number; sireneClosedList: string[];
   /** Fiches fermées au répertoire SIRENE mais gardées en ligne (protégées, ou toujours présentes dans OSM) : à vérifier. */
   flagged: { id: number; name: string; city: string }[];
+  /** Changements d'enseigne probables : fiche dont le SIRET est fermé, autre établissement actif au même endroit. */
+  successors: { id: number; name: string; city: string; now: string }[];
   published: number; before: number; minutes: number;
   /** Rien n'a été dépublié : OSM a renvoyé trop peu d'établissements (réponse partielle). */
   guard: boolean;
@@ -380,6 +382,10 @@ export const osmRefreshReport = (r: OsmReport): Mail => {
         ...(r.flagged.length ? [
           { type: 'note' as const, tone: 'warn' as const, text: `${fr(r.flagged.length)} fiche${r.flagged.length > 1 ? 's sont restées' : ' est restée'} en ligne alors que leur SIRET est fermé au répertoire SIRENE, sans autre établissement actif retrouvé au même endroit (fiche protégée, ou établissement toujours présent dans OpenStreetMap) : à vérifier, le commerce a pu changer de propriétaire.` },
           { type: 'list' as const, title: 'Fiches à vérifier', items: r.flagged.map((f) => `${f.name} (${f.city}) : ${ENV.siteUrl}/admin/fiches/${f.id}`) },
+        ] : []),
+        ...(r.successors.length ? [
+          { type: 'note' as const, tone: 'warn' as const, text: `${fr(r.successors.length)} changement${r.successors.length > 1 ? 's' : ''} d\u2019enseigne probable${r.successors.length > 1 ? 's' : ''} : l\u2019établissement de la fiche est fermé au répertoire SIRENE et un autre établissement de la même activité est ouvert à la même adresse. Renommez la fiche ou dépubliez-la après vérification.` },
+          { type: 'list' as const, title: 'Changements d\u2019enseigne probables', items: r.successors.map((f) => `${f.name} (${f.city}) → ${f.now} : ${ENV.siteUrl}/admin/fiches/${f.id}`) },
         ] : []),
         ...(r.sireneFailed ? [{ type: 'note' as const, tone: 'info' as const, text: `${fr(r.sireneFailed)} vérification${r.sireneFailed > 1 ? 's' : ''} SIRENE en échec (API momentanément indisponible) : reprise${r.sireneFailed > 1 ? 's' : ''} au prochain passage.` }] : []),
         ...(r.guard ? [{ type: 'note' as const, tone: 'warn' as const, text: 'OpenStreetMap a renvoyé nettement moins d’établissements que d’habitude (réponse probablement incomplète) : aucune fiche n’a été dépubliée. La prochaine mise à jour s’en chargera.' }] : []),
