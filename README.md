@@ -267,6 +267,8 @@ dernières (`-- --keep 30` pour en garder plus).
 Tâches cron conseillées (N0C > **Tâches cron**, chemins à adapter au compte) :
 
 ```cron
+# Mise à jour des entreprises depuis OpenStreetMap (ajouts, établissements disparus dépubliés), le 2 du mois à 2 h 10
+10 2 2 * *  cd ~/annuaire && source ~/nodevenv/annuaire/24/bin/activate && npm run -s db:maj >> data/osm-maj.log 2>&1
 # Sauvegarde de la base chaque nuit à 3 h
 0 3 * * *  cd ~/annuaire && source ~/nodevenv/annuaire/24/bin/activate && npm run -s db:backup
 # Renvoi vers Axonaut des paiements pas encore facturés, chaque nuit à 4 h
@@ -329,6 +331,7 @@ Après une modification du `.env` : `touch tmp/restart.txt` (et un nouveau build
 | `npm start` | Serveur Node autonome hors Passenger (VPS, Docker…) |
 | `npm run setup` | `db:import` + `db:seed` (première installation) |
 | `npm run db:import` | Import / mise à jour des établissements OpenStreetMap (`-- --refresh` pour retélécharger) |
+| `npm run -s db:maj` | Mise à jour mensuelle depuis OpenStreetMap : nouvelles entreprises ajoutées, établissements disparus dépubliés (republiés s'ils réapparaissent). Jamais touchées : fiches Pro, Premium ou revendiquées. Rien n'est dépublié si OSM renvoie moins de 80 % des établissements habituels. `-- --dry-run` pour simuler |
 | `npm run db:seed` | Crée le compte admin et les données de démonstration (sans toucher aux comptes existants) |
 | `npm run db:villes` | Remet chaque fiche sur sa commune officielle (`-- --dry` pour prévisualiser) |
 | `npm run db:backup` | Sauvegarde de la base dans `data/backups/` (`-- --keep N`) |
