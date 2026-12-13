@@ -6,13 +6,15 @@ import { send } from '../../lib/mail';
 import { claimApproved, claimRejected } from '../../lib/emails';
 import { flash } from '../../lib/flash';
 import { intentFrom, withIntent, intentLabel } from '../../lib/intent';
+import { lookupSiret, formatSiret } from '../../lib/sirene';
+import { saveSirene } from '../../lib/sireneSync';
 
 const admin = Astro.locals.user!;
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   const id = Number(form.get('id'));
   const action = form.get('_action');
-  const c = get<any>(`SELECT c.*, f.name, f.slug, f.owner_id, u.email, u.name AS user_name FROM claims c JOIN fiches f ON f.id = c.fiche_id JOIN users u ON u.id = c.user_id WHERE c.id = ?`, id);
+  const c = get<any>(`SELECT c.*, f.name, f.slug, f.owner_id, f.siret AS fiche_siret, u.email, u.name AS user_name FROM claims c JOIN fiches f ON f.id = c.fiche_id JOIN users u ON u.id = c.user_id WHERE c.id = ?`, id);
   if (c && c.status === 'pending') {
     if (action === 'approve') {
       tx(() => {
@@ -21,7 +23,10 @@ if (Astro.request.method === 'POST') {
         if (c.wanted_plan) run('UPDATE fiches SET wanted_plan = ?, wanted_interval = ? WHERE id = ?', c.wanted_plan, c.wanted_interval, c.fiche_id);
         // Les autres demandes sur la même fiche sont refusées.
         run("UPDATE claims SET status = 'rejected', decided_at = datetime('now') WHERE fiche_id = ? AND id <> ? AND status = 'pending'", c.fiche_id, id);
+        // SIRET déclaré par le pro : repris sur la fiche qui n'en avait pas.
+        if (c.siret && !c.fiche_siret) run('UPDATE fiches SET siret = ? WHERE id = ?', c.siret, c.fiche_id);
       });
+      if (c.siret && !c.fiche_siret) saveSirene(c.fiche_id, await lookupSiret(c.siret).catch(() => null));
       const wanted = intentFrom(c.wanted_plan, c.wanted_interval);
       await send(c.email, claimApproved(c.user_name, c, wanted));
       flash(Astro.cookies, 'ok', `Revendication acceptée : ${c.name} attribuée à ${c.email}.`);
@@ -35,7 +40,7 @@ if (Astro.request.method === 'POST') {
   return Astro.redirect('/admin/revendications');
 }
 
-const pending = all<any>(`SELECT c.*, f.name, f.slug, f.phone AS fiche_phone, f.city, f.owner_id, u.email, u.name AS user_name, u.created_at AS user_created
+const pending = all<any>(`SELECT c.*, f.name, f.slug, f.phone AS fiche_phone, f.city, f.siret AS fiche_siret, f.owner_id, u.email, u.name AS user_name, u.created_at AS user_created
   FROM claims c JOIN fiches f ON f.id = c.fiche_id JOIN users u ON u.id = c.user_id WHERE c.status = 'pending' ORDER BY c.created_at`);
 const done = all<any>(`SELECT c.*, f.name, f.slug, u.email FROM claims c JOIN fiches f ON f.id = c.fiche_id JOIN users u ON u.id = c.user_id
   WHERE c.status <> 'pending' ORDER BY c.decided_at DESC LIMIT 20`);
@@ -50,6 +55,11 @@ const done = all<any>(`SELECT c.*, f.name, f.slug, u.email FROM claims c JOIN fi
           <p><strong>{c.user_name}</strong> ({c.email}) · {c.role} · tél. {c.phone}</p>
           {c.wanted_plan && <p><span class="badge badge-pro">Formule souhaitée : {intentLabel(intentFrom(c.wanted_plan, c.wanted_interval)!)}</span></p>}
           <p class="muted">Téléphone de la fiche : {c.fiche_phone || 'non renseigné'} · compte créé le {c.user_created.slice(0, 10)} · demande du {c.created_at.slice(0, 10)}</p>
+          {c.siret && (
+            <p class:list={[{ warn: c.fiche_siret && c.fiche_siret !== c.siret }]}>SIRET déclaré : {formatSiret(c.siret)}{c.fiche_siret
+              ? (c.fiche_siret === c.siret ? ' · identique à celui de la fiche' : ` · différent de celui de la fiche (${formatSiret(c.fiche_siret)}) : à vérifier`)
+              : ' · la fiche n\u2019en avait pas, il sera repris à l\u2019acceptation'}</p>
+          )}
           {c.message && <blockquote>{c.message}</blockquote>}
           {c.owner_id && <p class="warn">Attention : la fiche a déjà un propriétaire.</p>}
         </div>

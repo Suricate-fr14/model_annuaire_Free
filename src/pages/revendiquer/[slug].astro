@@ -8,6 +8,7 @@ import { flash } from '../../lib/flash';
 import { queueEvent } from '../../lib/analytics';
 import { phoneValid } from '../../lib/text';
 import { readIntent, intentLabel } from '../../lib/intent';
+import { siretValid, lookupSiret } from '../../lib/sirene';
 
 const f = getFicheBySlug(Astro.params.slug ?? '');
 if (!f || f.status !== 'published') return new Response(null, { status: 404 });
@@ -23,15 +24,24 @@ if (Astro.request.method === 'POST' && !f.owner_id && !pending) {
   const role = String(form.get('role') ?? '').trim().slice(0, 80);
   const phone = String(form.get('phone') ?? '').trim().slice(0, 30);
   const message = String(form.get('message') ?? '').trim().slice(0, 1500);
+  const siret = String(form.get('siret') ?? '').replace(/\s/g, '').slice(0, 20);
+  // SIRET obligatoire, vérifié au répertoire SIRENE (établissement actif) ; l'équipe compare ensuite avec la fiche.
+  if (!siret) errors.push("Indiquez le SIRET de l'établissement (14 chiffres, sur l'avis de situation INSEE ou sur annuaire-entreprises.data.gouv.fr).");
+  else if (!siretValid(siret)) errors.push('SIRET invalide : vérifiez les 14 chiffres.');
+  else {
+    const s = await lookupSiret(siret).catch(() => undefined);
+    if (s === null) errors.push("Ce SIRET est introuvable au répertoire SIRENE (ou non diffusible). Vérifiez-le, ou indiquez dans le message un justificatif si votre établissement s'est opposé à la diffusion de ses données.");
+    else if (s && !s.active) errors.push('Ce SIRET correspond à un établissement fermé au répertoire SIRENE : indiquez celui de votre établissement actuel.');
+  }
   if (!role) errors.push('Indiquez votre fonction.');
   if (!phoneValid(phone)) errors.push('Indiquez un téléphone valide pour que nous puissions vérifier votre demande.');
   if (form.get('certify') !== 'on') errors.push("Vous devez certifier être habilité à représenter l'établissement.");
   if (!errors.length) {
-    const r = run('INSERT INTO claims (fiche_id, user_id, role, phone, message, wanted_plan, wanted_interval) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      f.id, user.id, role, phone, message, intent?.plan ?? '', intent?.interval ?? '');
+    const r = run('INSERT INTO claims (fiche_id, user_id, role, phone, message, wanted_plan, wanted_interval, siret) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      f.id, user.id, role, phone, message, intent?.plan ?? '', intent?.interval ?? '', siret);
     audit(user.id, 'claim.create', String(f.id));
     queueEvent(Astro.cookies, 'claim_fiche', { fiche_id: f.id, wanted_plan: intent?.plan ?? '' });
-    await notifyAdmins(`Revendication : ${f.name}`, `${user.name} (${user.email}, ${role}, ${phone}) revendique « ${f.name} »${intent ? ` (formule souhaitée : ${intentLabel(intent)})` : ''}.\n\n${message}\n\n${ENV.siteUrl}/admin/revendications#c${r.lastInsertRowid}`);
+    await notifyAdmins(`Revendication : ${f.name}`, `${user.name} (${user.email}, ${role}, ${phone}) revendique « ${f.name} »${intent ? ` (formule souhaitée : ${intentLabel(intent)})` : ''}. SIRET déclaré : ${siret}${f.siret && f.siret !== siret ? ` (différent de celui de la fiche : ${f.siret})` : ''}.\n\n${message}\n\n${ENV.siteUrl}/admin/revendications#c${r.lastInsertRowid}`);
     flash(Astro.cookies, 'ok', 'Demande envoyée. Nous vérifions votre lien avec l’établissement (généralement sous 48 h) et vous prévenons par email.');
     return Astro.redirect('/compte');
   }
@@ -56,7 +66,8 @@ if (Astro.request.method === 'POST' && !f.owner_id && !pending) {
           <label class="field"><span>Votre fonction</span><input name="role" required placeholder="Gérant, propriétaire, responsable communication…" /></label>
           <label class="field"><span>Téléphone où vous joindre</span><input name="phone" type="tel" required /></label>
         </div>
-        <label class="field"><span>Message <small>(facultatif : SIRET, lien vers un justificatif…)</small></span><textarea name="message" rows="4"></textarea></label>
+        <label class="field"><span>SIRET de l'établissement <small>(14 chiffres, vérifié au répertoire SIRENE)</small></span><input name="siret" required inputmode="numeric" maxlength="17" placeholder="14 chiffres" /></label>
+        <label class="field"><span>Message <small>(facultatif : lien vers un justificatif…)</small></span><textarea name="message" rows="4"></textarea></label>
         <label class="check"><input type="checkbox" name="certify" required /> Je certifie être habilité à représenter cet établissement.</label>
         <div><button class="btn gradient-bg" type="submit">Envoyer la demande</button></div>
       </form>

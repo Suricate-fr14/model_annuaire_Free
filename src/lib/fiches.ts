@@ -25,6 +25,8 @@ export interface Fiche {
   email: string;
   website: string;
   siret: string;
+  /** Données du répertoire SIRENE (lib/sirene.ts), null tant que l'établissement n'est pas vérifié. */
+  sirene: import('./sirene.ts').Sirene | null;
   hours: Hours | null;
   hours_note: string;
   socials: Socials;
@@ -134,6 +136,7 @@ export function parseFiche(r: any): Fiche {
     features: json<string[]>(r.features, []),
     videos: json<string[]>(r.videos, []),
     refs: json<{ logo: string; name: string }[]>(r.refs, []),
+    sirene: r.sirene ? json<any>(r.sirene, null) : null,
     languages: json<string[]>(r.languages, []),
     leads_enabled: !!r.leads_enabled,
     certified: isCertifiedRow(r),

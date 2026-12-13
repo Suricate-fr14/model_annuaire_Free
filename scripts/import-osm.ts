@@ -12,6 +12,7 @@ import { db, get, all, run, tx } from '../src/lib/db.ts';
 import { createFiche, updateFiche, setStatus, invalidateStats, CERTIFIED_SQL, type FicheInput } from '../src/lib/fiches.ts';
 import { notifyAdmins } from '../src/lib/mail.ts';
 import { osmRefreshReport } from '../src/lib/emails.ts';
+import { syncSirene, type SireneSyncResult } from '../src/lib/sireneSync.ts';
 import { parseOsmHours } from '../src/lib/hours.ts';
 import { NETWORKS, normalizeSocial, type Socials } from '../src/lib/social.ts';
 import { categoryExists, categoryName } from '../src/lib/taxonomy.ts';
@@ -31,6 +32,8 @@ const dryRun = process.argv.includes('--dry-run');
 const refresh = sync || process.argv.includes('--refresh');
 /** Motif enregistré sur les fiches dépubliées par la mise à jour (pour les republier si elles réapparaissent). */
 const GONE_REASON = 'Établissement disparu d\'OpenStreetMap (mise à jour automatique)';
+/** Motif des fiches dépubliées parce que le répertoire SIRENE déclare l'établissement fermé. */
+const CLOSED_REASON = 'Établissement fermé au répertoire SIRENE (mise à jour automatique)';
 /** Motif des doublons retirés (même établissement qu'une autre fiche). */
 const DUP_REASON = 'Doublon d\'une fiche existante (mise à jour automatique)';
 /** Garde-fou : si OSM renvoie nettement moins d'établissements que d'habitude (réponse partielle), rien n'est dépublié. */
@@ -337,8 +340,8 @@ const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').t
 const dist = (a: { lat: number | null; lng: number | null }, lat: number, lng: number) =>
   a.lat == null || a.lng == null ? Infinity : Math.hypot((a.lat - lat) * 111_000, (a.lng - lng) * 111_000 * Math.cos((lat * Math.PI) / 180));
 const digits = (p: string) => (p ?? '').replace(/\D/g, '').slice(-9);
-type Row = { id: number; name: string; city: string; phone: string; lat: number | null; lng: number | null; source: string; source_ref: string; owner_id: number | null; certified: number; status: string; reject_reason: string };
-const rows = all<Row>(`SELECT id, name, city, phone, lat, lng, source, source_ref, owner_id, ${CERTIFIED_SQL} AS certified, status, reject_reason FROM fiches`);
+type Row = { id: number; name: string; city: string; phone: string; siret: string; lat: number | null; lng: number | null; source: string; source_ref: string; owner_id: number | null; certified: number; status: string; reject_reason: string };
+const rows = all<Row>(`SELECT id, name, city, phone, siret, lat, lng, source, source_ref, owner_id, ${CERTIFIED_SQL} AS certified, status, reject_reason FROM fiches`);
 const byName = new Map<string, Row[]>();
 for (const r of rows) { const k = norm(r.name); if (k) byName.set(k, [...(byName.get(k) ?? []), r]); }
 const twinOf = (name: string, lat: number, lng: number, phone = '', exceptId = 0) => (byName.get(norm(name)) ?? []).filter((r) => {
@@ -389,6 +392,8 @@ tx(() => {
     if (!existing) {
       // Pas d'identifiant connu : établissement déjà présent sous un autre identifiant ou créé à la main ?
       const twins = twinOf(data.name, c.lat, c.lng, data.phone);
+      // Même SIRET qu'une fiche existante (étiquette ref:FR:SIRET d'OSM) : même établissement.
+      if (data.siret) for (const r of rows) if (r.siret === data.siret && !twins.includes(r)) twins.push(r);
       if (twins.some((r) => r.source !== 'osm' || protectedRow(r))) { duplicatesSkipped++; continue; }
       const osmTwin = twins.find((r) => r.source === 'osm' && !alive.has(r.source_ref));
       if (osmTwin) {
@@ -403,6 +408,8 @@ tx(() => {
       // Fiche revendiquée ou Pro / Premium : elle appartient à son propriétaire, on n'écrase plus ses données.
       if (protectedRow(existing)) { skipped++; continue; }
       if (dryRun) { updated++; continue; }
+      // SIRET déjà connu (vérifié au répertoire SIRENE, saisi par l'admin) : gardé ; celui d'OSM ne sert qu'à défaut.
+      data.siret = get<{ siret: string }>('SELECT siret FROM fiches WHERE id = ?', existing.id)?.siret || data.siret;
       updateFiche(existing.id, data);
       updated++;
       // Disparue lors d'une mise à jour précédente, de nouveau dans OSM : republiée.
@@ -421,7 +428,29 @@ tx(() => {
 
 let removed: { id: number; name: string; city: string }[] = [];
 let dupRemoved: { id: number; name: string; city: string }[] = [];
+let sir: SireneSyncResult = { attached: [], refreshed: 0, closed: [], failed: 0 };
+const sireneClosed: { id: number; name: string; city: string }[] = [];
+const flagged: { id: number; name: string; city: string }[] = [];
 if (sync) {
+  // Répertoire SIRENE : SIRET ajouté aux fiches qui n'en ont pas (quelle que soit leur formule), données rafraîchies.
+  sir = await syncSirene({ dryRun, log: (m) => console.log(m) });
+  // Fiches dont le SIRET est connu. SIRENE active : gardée même absente d'OSM. SIRENE fermé : dépubliée seulement si
+  // l'établissement a aussi disparu d'OSM (les deux sources concordent) ; sinon listée « à vérifier ».
+  const aliveRefs = new Set([...candidates.map((c) => c.ref), ...alive]);
+  type S = { id: number; name: string; city: string; source: string; source_ref: string; status: string; reject_reason: string; owner_id: number | null; certified: number; active: number | null };
+  const withSiret = all<S>(`SELECT id, name, city, source, source_ref, status, reject_reason, owner_id, ${CERTIFIED_SQL} AS certified, CASE WHEN json_valid(sirene) THEN json_extract(sirene, '$.active') END AS active FROM fiches WHERE siret <> '' AND sirene <> ''`);
+  const sireneActive = new Set(withSiret.filter((r) => r.active === 1).map((r) => r.id));
+  for (const r of withSiret) {
+    if (r.active === 0 && r.status === 'published') {
+      if (!protectedRow(r) && r.source === 'osm' && !aliveRefs.has(r.source_ref)) sireneClosed.push(r);
+      else flagged.push(r);
+    } else if (r.active === 1 && r.status === 'unpublished' && (r.reject_reason === GONE_REASON || r.reject_reason === CLOSED_REASON)) {
+      republished++; republishedNames.push(`${r.name} (${r.city})`);
+      if (!dryRun) setStatus(r.id, 'published');
+    }
+  }
+  if (!dryRun) tx(() => { for (const r of sireneClosed) setStatus(r.id, 'unpublished', CLOSED_REASON); });
+  const closedIds = new Set(sireneClosed.map((r) => r.id));
   // Toujours présentes dans OSM (même sans horaires ni contact) : pas des disparitions.
   const kept = new Set([...candidates.map((c) => c.ref), ...alive]);
   // Réparation : fiches dépubliées à tort par une mise à jour précédente alors qu'elles sont toujours dans OSM.
@@ -432,7 +461,7 @@ if (sync) {
   // Réparation : établissement recréé sous un nouvel identifiant OSM alors que son ancienne fiche avait été dépubliée
   // comme « disparue ». L'ancienne fiche (adresse web d'origine, historique) reprend le nouvel identifiant et est
   // republiée ; la fiche recréée est dépubliée comme doublon.
-  for (const r of all<Row>(`SELECT id, name, city, phone, lat, lng, source, source_ref, owner_id, ${CERTIFIED_SQL} AS certified, status, reject_reason FROM fiches WHERE source = 'osm' AND status = 'published'`)) {
+  for (const r of all<Row>(`SELECT id, name, city, phone, siret, lat, lng, source, source_ref, owner_id, ${CERTIFIED_SQL} AS certified, status, reject_reason FROM fiches WHERE source = 'osm' AND status = 'published'`)) {
     if (protectedRow(r) || r.lat == null || r.lng == null) continue;
     const old = twinOf(r.name, r.lat, r.lng, r.phone, r.id).find((t) => t.source === 'osm' && t.status === 'unpublished' && t.reject_reason === GONE_REASON && t.id < r.id);
     if (!old) continue;
@@ -450,7 +479,7 @@ if (sync) {
   // Doublons créés par l'import face à une fiche manuelle, revendiquée ou Pro / Premium (même nom à moins de 250 m, ou
   // même téléphone) : dépubliés, la fiche d'origine est gardée. Deux établissements OSM présents ne sont jamais fusionnés
   // (magasins distincts d'une même enseigne).
-  for (const r of all<Row>(`SELECT id, name, city, phone, lat, lng, source, source_ref, owner_id, ${CERTIFIED_SQL} AS certified, status, reject_reason FROM fiches WHERE source = 'osm' AND status = 'published'`)) {
+  for (const r of all<Row>(`SELECT id, name, city, phone, siret, lat, lng, source, source_ref, owner_id, ${CERTIFIED_SQL} AS certified, status, reject_reason FROM fiches WHERE source = 'osm' AND status = 'published'`)) {
     if (protectedRow(r) || r.lat == null || r.lng == null || swapped.has(r.id)) continue;
     const keeper = twinOf(r.name, r.lat, r.lng, r.phone, r.id).find((t) => t.status === 'published' && (t.source !== 'osm' || protectedRow(t)));
     if (keeper) dupRemoved.push(r);
@@ -459,7 +488,8 @@ if (sync) {
   const published = all<{ id: number; name: string; city: string; source_ref: string; owner_id: number | null; certified: number }>(
     `SELECT id, name, city, source_ref, owner_id, ${CERTIFIED_SQL} AS certified FROM fiches WHERE source = 'osm' AND status = 'published'`);
   const dupIds = new Set(dupRemoved.map((r) => r.id));
-  const gone = published.filter((r) => !kept.has(r.source_ref) && !protectedRow(r) && !dupIds.has(r.id));
+  // Absente d'OSM mais ouverte au répertoire SIRENE : gardée en ligne.
+  const gone = published.filter((r) => !kept.has(r.source_ref) && !protectedRow(r) && !dupIds.has(r.id) && !closedIds.has(r.id) && !sireneActive.has(r.id));
   // Pro, Premium ou revendiquées absentes d'OSM : laissées en ligne, comptées comme protégées.
   skipped += published.filter((r) => !kept.has(r.source_ref) && protectedRow(r)).length;
   if (published.length && candidates.length < published.length * MIN_RATIO) {
@@ -473,11 +503,14 @@ if (sync) {
 }
 
 const total = get<{ n: number }>("SELECT COUNT(*) AS n FROM fiches WHERE source = 'osm'")!.n;
-const summary = `${created} créées, ${updated} mises à jour (dont ${rematched} au nouvel identifiant OSM), ${republished} republiées, ${removed.length} dépubliées (disparues d'OSM), ${dupRemoved.length} doublons dépubliés, ${duplicatesSkipped} déjà présentes non recréées, ${skipped} protégées (revendiquées, Pro ou Premium) · ${total} fiches OSM en base.`;
+const summary = `${created} créées, ${updated} mises à jour (dont ${rematched} au nouvel identifiant OSM), ${republished} republiées, ${removed.length} dépubliées (disparues d'OSM), ${sireneClosed.length} dépubliées (fermées au répertoire SIRENE), ${flagged.length} fermées au répertoire à vérifier, ${sir.attached.length} SIRET ajoutés, ${dupRemoved.length} doublons dépubliés, ${duplicatesSkipped} déjà présentes non recréées, ${skipped} protégées (revendiquées, Pro ou Premium) · ${total} fiches OSM en base.`;
 console.log(`${dryRun ? 'Simulation (rien n\'est modifié) : ' : 'Terminé : '}${summary}`);
 if (dryRun) {
   if (createdNames.length) console.log(`\nÀ ajouter :\n  ${createdNames.join('\n  ')}`);
   if (republishedNames.length) console.log(`\nÀ republier :\n  ${republishedNames.join('\n  ')}`);
+  if (sir.attached.length) console.log(`\nSIRET à ajouter :\n  ${sir.attached.map((r) => `${r.name} (${r.city}) #${r.id}`).join('\n  ')}`);
+  if (sireneClosed.length) console.log(`\nFermées au répertoire SIRENE, à dépublier :\n  ${sireneClosed.map((r) => `${r.name} (${r.city}) #${r.id}`).join('\n  ')}`);
+  if (flagged.length) console.log(`\nFermées au répertoire SIRENE mais gardées en ligne (à vérifier) :\n  ${flagged.map((r) => `${r.name} (${r.city}) #${r.id}`).join('\n  ')}`);
   if (dupRemoved.length) console.log(`\nDoublons à dépublier :\n  ${dupRemoved.map((r) => `${r.name} (${r.city}) #${r.id}`).join('\n  ')}`);
   if (removed.length) console.log(`\nÀ dépublier :\n  ${removed.map((r) => `${r.name} (${r.city}) #${r.id}`).join('\n  ')}`);
 } else {
@@ -485,7 +518,10 @@ if (dryRun) {
   // Compte rendu aux administrateurs après chaque mise à jour mensuelle (même sans changement).
   if (sync) {
     const m = osmRefreshReport({
-      created, updated, removed: removed.length, duplicates: dupRemoved.length, republished, protectedCount: skipped, published: countPublished(), before,
+      created, updated, removed: removed.length, duplicates: dupRemoved.length, republished,
+      sireneAttached: sir.attached.length, sireneClosed: sireneClosed.length, sireneFailed: sir.failed,
+      sireneClosedList: sireneClosed.slice(0, 100).map((r) => `${r.name} (${r.city})`),
+      flagged: flagged.map((r) => ({ id: r.id, name: r.name, city: r.city })), protectedCount: skipped, published: countPublished(), before,
       minutes: Math.round((Date.now() - started) / 60000), guard,
       createdList: createdNames.slice(0, 100), removedList: removed.slice(0, 100).map((r) => `${r.name} (${r.city})`), duplicatesList: dupRemoved.slice(0, 100).map((r) => `${r.name} (${r.city})`), republishedList: republishedNames.slice(0, 100),
     });

@@ -313,6 +313,11 @@ const ADDED_COLUMNS: [table: string, column: string, def: string][] = [
   ['fiches', 'price_from', "TEXT NOT NULL DEFAULT ''"],
   // Année de création, zone d'intervention, labels (séparés par des virgules), langues parlées (codes, JSON)
   ['fiches', 'founded', "TEXT NOT NULL DEFAULT ''"],
+  // Répertoire SIRENE (lib/sirene.ts) : données publiques de l'établissement (JSON) et date de la dernière vérification
+  ['fiches', 'sirene', "TEXT NOT NULL DEFAULT ''"],
+  ['fiches', 'sirene_at', "TEXT NOT NULL DEFAULT ''"],
+  // SIRET déclaré à la revendication d'une fiche
+  ['claims', 'siret', "TEXT NOT NULL DEFAULT ''"],
   ['fiches', 'area_served', "TEXT NOT NULL DEFAULT ''"],
   ['fiches', 'credentials', "TEXT NOT NULL DEFAULT ''"],
   ['fiches', 'languages', "TEXT NOT NULL DEFAULT '[]'"],

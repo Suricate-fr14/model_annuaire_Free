@@ -11,17 +11,19 @@ let errors: string[] = [];
 let values: any = {};
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
-  const { data, errors: errs } = await parseFicheForm(form, { pro: true, premium: true, maxPhotos: PLANS.premium.photos });
+  const { data, errors: errs, sirene } = await parseFicheForm(form, { pro: true, premium: true, maxPhotos: PLANS.premium.photos });
   errors = errs;
   values = data;
   if (!errors.length) {
     const { id } = createFiche(data, { ownerId: null, status: 'published', source: 'admin' });
+    if (sirene !== undefined) saveSirene(id, sirene);
     setIndexMode(id, String(form.get('index_mode') ?? 'auto'));
     audit(Astro.locals.user!.id, 'admin.fiche.create', String(id));
     flash(Astro.cookies, 'ok', 'Fiche créée et publiée.');
     return Astro.redirect(`/admin/fiches/${id}`);
   }
 }
+import { saveSirene } from '../../../lib/sireneSync';
 ---
 <Admin title="Nouvelle fiche">
   <p class="muted">La fiche est publiée immédiatement, sans propriétaire (elle pourra être revendiquée).</p>

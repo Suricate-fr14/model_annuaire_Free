@@ -331,7 +331,8 @@ Après une modification du `.env` : `touch tmp/restart.txt` (et un nouveau build
 | `npm start` | Serveur Node autonome hors Passenger (VPS, Docker…) |
 | `npm run setup` | `db:import` + `db:seed` (première installation) |
 | `npm run db:import` | Import / mise à jour des établissements OpenStreetMap (`-- --refresh` pour retélécharger) |
-| `npm run -s db:maj` | Mise à jour mensuelle depuis OpenStreetMap : nouvelles entreprises ajoutées, établissements disparus dépubliés (republiés s'ils réapparaissent). Jamais touchées : fiches Pro, Premium ou revendiquées. Rien n'est dépublié si OSM renvoie moins de 80 % des établissements habituels. Bilan envoyé par email aux administrateurs (ajouts, dépublications, mises à jour), ou alerte si le téléchargement échoue. `-- --dry-run` pour simuler |
+| `npm run -s db:maj` | Mise à jour mensuelle depuis OpenStreetMap : nouvelles entreprises ajoutées, établissements disparus dépubliés (republiés s'ils réapparaissent). Jamais touchées : fiches Pro, Premium ou revendiquées. Rien n'est dépublié si OSM renvoie moins de 80 % des établissements habituels. Répertoire SIRENE : SIRET ajouté aux fiches qui n'en ont pas ; une fiche dont le SIRET est connu n'est dépubliée que si SIRENE déclare l'établissement fermé (absente d'OSM mais ouverte : gardée). Bilan envoyé par email aux administrateurs (ajouts, dépublications, SIRET, fiches protégées fermées à vérifier), ou alerte si le téléchargement échoue. `-- --dry-run` pour simuler |
+| `npm run -s db:siret` | Rattachement au répertoire SIRENE seul : SIRET ajouté aux fiches qui n'en ont pas (toutes, y compris Pro, Premium et revendiquées, si la correspondance est sûre), données SIRENE rafraîchies ; `-- --dry-run` pour simuler. Fait automatiquement par `db:maj` |
 | `npm run db:seed` | Crée le compte admin et les données de démonstration (sans toucher aux comptes existants) |
 | `npm run db:villes` | Remet chaque fiche sur sa commune officielle (`-- --dry` pour prévisualiser) |
 | `npm run db:backup` | Sauvegarde de la base dans `data/backups/` (`-- --keep N`) |
@@ -475,6 +476,22 @@ elle garde son nom et son adresse web (sauf `"rename": true`), ses photos et ses
 - **Statistiques** : demandes par fiche (espace pro, fiche admin), demandes transmises du mois et à vérifier
   (tableau de bord admin), événement GTM `generate_lead` (événement clé).
 - Code : `src/lib/leads.ts`, `src/pages/admin/demandes.astro`, `src/pages/compte/demandes.astro`, formulaire dans `src/pages/[slug].astro`.
+
+### Répertoire SIRENE
+
+- **Source** : API publique Recherche d'entreprises (https://recherche-entreprises.api.gouv.fr, INSEE, sans clé), code
+  `src/lib/sirene.ts` et `src/lib/sireneSync.ts`. Établissements non diffusibles : jamais rattachés ni affichés.
+- **SIRET obligatoire** pour les professionnels : création et modification d'une fiche, revendication. Il est contrôlé
+  (clé de contrôle, établissement existant et actif). Si l'API est injoignable, un SIRET au bon format est accepté et
+  vérifié par la mise à jour mensuelle. Facultatif dans l'admin. À la revendication, l'admin voit si le SIRET déclaré
+  correspond à celui de la fiche ; une fiche sans SIRET reprend celui du pro à l'acceptation.
+- **Rattachement automatique** (`db:maj` ou `db:siret`) : nom de la fiche identique à l'enseigne, au nom commercial ou
+  à la dénomination, et même lieu (moins de 300 m, ou même code postal et numéro de rue) ; un seul établissement
+  possible, sinon la fiche reste sans SIRET. Seuls le SIRET et les données SIRENE sont écrits.
+- **Fiche** : bloc « L'entreprise » (activité déclarée, ouverture de l'établissement, création de l'entreprise,
+  effectif, siège ou établissement secondaire, labels RGE, Qualiopi, bio, ESS…), source citée ; données structurées
+  `foundingDate`, `numberOfEmployees`, `legalName`. Le nom des dirigeants n'est jamais affiché.
+- **Libellés NAF** : `src/data/naf.ts` (INSEE, via le paquet public `@socialgouv/codes-naf`).
 
 ### Avis Google (DataForSEO)
 

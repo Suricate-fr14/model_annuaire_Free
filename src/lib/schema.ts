@@ -1,5 +1,6 @@
 // Données structurées schema.org (JSON-LD). Les entités communes (éditeur, site) ont un @id stable :
 // chaque page y fait référence au lieu de les répéter, et Google relie le tout en un seul graphe.
+import { staffRange } from './sirene.ts';
 import { SITE, ENV, PLANS, CITY, type Plan } from '../config.ts';
 import type { Fiche } from './fiches.ts';
 import { hoursToSchema } from './hours.ts';
@@ -141,6 +142,7 @@ export const businessType = (f: Pick<Fiche, 'category' | 'kind'>): string | stri
 
 /** Fiche : la page (WebPage) et l'établissement qu'elle décrit. */
 export function ficheGraph(f: Fiche, opts: { title: string; description: string; showWebsite: boolean; photos: string[]; banner?: string }) {
+  const sir = f.sirene?.active && f.sirene.siret === f.siret ? f.sirene : null;
   const page = `${ENV.siteUrl}/${f.slug}`;
   const id = `${page}#business`;
   const images = [f.logo, opts.banner, ...opts.photos].filter(Boolean).map((p) => abs(p!));
@@ -205,7 +207,12 @@ export function ficheGraph(f: Fiche, opts: { title: string; description: string;
       ...(food && f.features?.includes('reservation') && { acceptsReservations: true }),
       knowsAbout: categoryName(f.category),
       areaServed: [{ '@type': 'City', name: f.city || CITY.name }, ...areas.map((name) => ({ '@type': 'Place', name }))],
-      ...(f.founded && { foundingDate: f.founded }),
+      // Création et effectif : saisis par le pro, sinon répertoire SIRENE (établissement actif).
+      ...((f.founded || (sir && sir.created)) && { foundingDate: f.founded || sir!.created.slice(0, 4) }),
+      ...(sir && staffRange(sir.staff) && {
+        numberOfEmployees: { '@type': 'QuantitativeValue', minValue: staffRange(sir.staff)![0], ...(staffRange(sir.staff)![1] != null && { maxValue: staffRange(sir.staff)![1] }) },
+      }),
+      ...(sir && sir.name && { legalName: sir.name }),
       ...(f.languages?.length && { knowsLanguage: ['fr', ...f.languages] }),
       ...(credentials.length && {
         hasCredential: credentials.map((name) => ({ '@type': 'EducationalOccupationalCredential', credentialCategory: 'certification', name })),

@@ -26,6 +26,7 @@ import { ogPathForFiche } from '../lib/ogImage';
 import GoogleReviews from '../components/GoogleReviews.astro';
 import { getGoogleReviews } from '../lib/googleReviews';
 import { isAdmin } from '../lib/auth';
+import { sireneFacts, formatSiret } from '../lib/sirene';
 
 const f = getFicheBySlug(Astro.params.slug ?? '');
 const user = Astro.locals.user;
@@ -71,6 +72,8 @@ const indexable = isIndexable(f);
 const website = f.certified ? f.website : '';
 // Avis Google (DataForSEO) : Pro (4 avis) et Premium (8 avis), dès qu'une note a été récupérée.
 const greviews = (() => { const g = f.certified ? getGoogleReviews(f.id) : null; return g && g.rating != null && g.count > 0 ? g : null; })();
+// Répertoire SIRENE : informations publiques de l'établissement (si le SIRET de la fiche est vérifié et actif).
+const sireneRows = f.sirene?.active && f.sirene.siret === f.siret ? sireneFacts(f.sirene) : [];
 const address = [f.street, [f.postcode, f.city].filter(Boolean).join(' ')].filter(Boolean).join(', ');
 const hasGeo = f.lat != null && f.lng != null;
 const today = localNow(SITE.timezone).day;
@@ -185,6 +188,15 @@ const jsonLd = ficheGraph(f, { title, description, showWebsite: !!website, photo
                 {credentialList(f.credentials).length > 0 && <div><dt>Labels et certifications</dt><dd>{credentialList(f.credentials).join(' · ')}</dd></div>}
                 {f.languages.length > 0 && <div><dt>Langues parlées</dt><dd>Français, {f.languages.map((k) => languageLabel(k).toLowerCase().replace('(lsf)', '(LSF)')).join(', ')}</dd></div>}
               </dl>
+            </>
+          )}
+          {sireneRows.length > 0 && (
+            <>
+              <h3>L'entreprise</h3>
+              <dl class="infos">
+                {sireneRows.map(([k, v]) => <div><dt>{k}</dt><dd>{v}</dd></div>)}
+              </dl>
+              <p class="src-note">Source : répertoire SIRENE (INSEE), SIRET {formatSiret(f.siret)}.</p>
             </>
           )}
         </section>
@@ -345,7 +357,7 @@ const jsonLd = ficheGraph(f, { title, description, showWebsite: !!website, photo
               </ul>
             </>
           )}
-          {f.siret && <p class="legal">SIRET : {f.siret.replace(/(\d{3})(\d{3})(\d{3})(\d{5})/, '$1 $2 $3 $4')}</p>}
+          {f.siret && <p class="legal">SIRET : {formatSiret(f.siret)}</p>}
         </section>
 
         <p class="side-links">
@@ -481,6 +493,7 @@ const jsonLd = ficheGraph(f, { title, description, showWebsite: !!website, photo
   .infos div:first-child { border-top: 0; padding-top: 0; }
   .infos dt { min-width: 12rem; color: var(--muted); font-size: .9rem; }
   .infos dd { margin: 0; font-weight: 600; }
+  .src-note { margin: .6rem 0 0; color: var(--muted); font-size: .8rem; }
   .refs { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; }
   .refs li { flex: 0 1 9.5rem; display: grid; gap: .45rem; justify-items: center; align-content: center; padding: .9rem .8rem; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
   .refs img { width: 100%; height: 56px; object-fit: contain; }

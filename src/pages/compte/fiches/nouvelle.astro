@@ -20,7 +20,7 @@ let values: any = { name: Astro.url.searchParams.get('nom') ?? '', city: Astro.u
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
-  const { data, errors: errs } = await parseFicheForm(form, { pro: false });
+  const { data, errors: errs, sirene } = await parseFicheForm(form, { pro: false, requireSiret: true });
   errors = errs;
   values = data;
   if (!errors.length && rateLimited(`create:${user.id}`, 10, 24 * 3600e3)) errors.push('Limite de création de fiches atteinte pour aujourd’hui.');
@@ -28,6 +28,7 @@ if (Astro.request.method === 'POST') {
     // Toute fiche créée par un professionnel, gratuite ou payante, attend la validation d'un administrateur :
     // elle n'apparaît pas sur le site et ne peut pas être payée avant d'être publiée.
     const { id } = createFiche(data, { ownerId: user.id, status: 'pending' });
+    if (sirene !== undefined) saveSirene(id, sirene);
     audit(user.id, 'fiche.create', String(id));
     queueEvent(Astro.cookies, 'create_fiche', { fiche_city: data.city ?? '', wanted_plan: intent?.plan ?? '' });
     if (intent) run('UPDATE fiches SET wanted_plan = ?, wanted_interval = ? WHERE id = ?', intent.plan, intent.interval, id);
@@ -39,6 +40,7 @@ if (Astro.request.method === 'POST') {
     return Astro.redirect('/compte');
   }
 }
+import { saveSirene } from '../../../lib/sireneSync';
 ---
 <Base title={`Créer une fiche | ${SITE.fullName}`} noindex>
   <div class="wrap narrow">

@@ -38,11 +38,13 @@ if (Astro.request.method === 'POST') {
 
   if (action === 'save') {
     // L'admin peut tout modifier, quelle que soit la formule (site, présentation, photos, SEO, indexation).
-    const { data, errors: errs } = await parseFicheForm(form, { pro: true, premium: true, maxPhotos: PLANS.premium.photos, current: f });
+    const { data, errors: errs, sirene } = await parseFicheForm(form, { pro: true, premium: true, maxPhotos: PLANS.premium.photos, current: f });
     errors = errs;
     values = { ...f, ...data, index_mode: String(form.get('index_mode') ?? f.index_mode) };
     if (!errors.length) {
       updateFiche(id, data);
+      if (sirene !== undefined) saveSirene(id, sirene);
+      else if (!data.siret) saveSirene(id, null);
       setIndexMode(id, String(form.get('index_mode') ?? f.index_mode));
       audit(admin.id, 'admin.fiche.update', String(id));
       flash(Astro.cookies, 'ok', 'Fiche enregistrée.');
@@ -139,6 +141,7 @@ const tabs = [
 ];
 const greviews = getGoogleReviews(id);
 const sourceLabel = f.source === 'osm' ? `Import OpenStreetMap (${f.source_ref})` : f.source === 'admin' ? 'Créée par un administrateur' : 'Créée par un professionnel';
+import { saveSirene } from '../../../lib/sireneSync';
 ---
 <Admin title={f.name} subtitle={`${categoryName(f.category)} · ${f.city}`} wide>
   <section class="panel hero">

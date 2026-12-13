@@ -344,6 +344,10 @@ export const newsExpired = (name: string, f: Fiche): Mail => ({
 
 export interface OsmReport {
   created: number; updated: number; removed: number; duplicates: number; republished: number; protectedCount: number;
+  /** Répertoire SIRENE : SIRET ajoutés, fiches fermées dépubliées, requêtes en échec. */
+  sireneAttached: number; sireneClosed: number; sireneFailed: number; sireneClosedList: string[];
+  /** Fiches fermées au répertoire SIRENE mais gardées en ligne (protégées, ou toujours présentes dans OSM) : à vérifier. */
+  flagged: { id: number; name: string; city: string }[];
   published: number; before: number; minutes: number;
   /** Rien n'a été dépublié : OSM a renvoyé trop peu d'établissements (réponse partielle). */
   guard: boolean;
@@ -355,7 +359,7 @@ export const osmRefreshReport = (r: OsmReport): Mail => {
   const delta = r.published - r.before;
   const more = (list: string[], total: number) => (total > list.length ? [...list, `… et ${fr(total - list.length)} autres`] : list);
   return {
-    subject: `Mise à jour des entreprises : +${fr(r.created)} fiches, ${fr(r.removed)} dépubliées`,
+    subject: `Mise à jour des entreprises : +${fr(r.created)} fiches, ${fr(r.removed + r.sireneClosed + r.duplicates)} dépubliées`,
     content: {
       preheader: `${fr(r.published)} fiches publiées après la mise à jour depuis OpenStreetMap.`,
       title: 'Mise à jour mensuelle des entreprises',
@@ -366,17 +370,25 @@ export const osmRefreshReport = (r: OsmReport): Mail => {
           { label: 'Fiches publiées', value: fr(r.published), trend: `${delta >= 0 ? '+' : ''}${fr(delta)}` },
           { label: 'Nouvelles entreprises', value: fr(r.created) },
           { label: 'Disparues d’OpenStreetMap, dépubliées', value: fr(r.removed) },
+          { label: 'Fermées au répertoire SIRENE et disparues d\u2019OSM, dépubliées', value: fr(r.sireneClosed) },
           { label: 'Doublons dépubliés', value: fr(r.duplicates) },
           { label: 'Réapparues, republiées', value: fr(r.republished) },
           { label: 'Fiches mises à jour', value: fr(r.updated) },
           { label: 'Fiches protégées (Pro, Premium, revendiquées)', value: fr(r.protectedCount) },
+          { label: 'SIRET ajoutés (répertoire SIRENE)', value: fr(r.sireneAttached) },
         ] },
+        ...(r.flagged.length ? [
+          { type: 'note' as const, tone: 'warn' as const, text: `${fr(r.flagged.length)} fiche${r.flagged.length > 1 ? 's sont restées' : ' est restée'} en ligne alors que leur SIRET est fermé au répertoire SIRENE, sans autre établissement actif retrouvé au même endroit (fiche protégée, ou établissement toujours présent dans OpenStreetMap) : à vérifier, le commerce a pu changer de propriétaire.` },
+          { type: 'list' as const, title: 'Fiches à vérifier', items: r.flagged.map((f) => `${f.name} (${f.city}) : ${ENV.siteUrl}/admin/fiches/${f.id}`) },
+        ] : []),
+        ...(r.sireneFailed ? [{ type: 'note' as const, tone: 'info' as const, text: `${fr(r.sireneFailed)} vérification${r.sireneFailed > 1 ? 's' : ''} SIRENE en échec (API momentanément indisponible) : reprise${r.sireneFailed > 1 ? 's' : ''} au prochain passage.` }] : []),
         ...(r.guard ? [{ type: 'note' as const, tone: 'warn' as const, text: 'OpenStreetMap a renvoyé nettement moins d’établissements que d’habitude (réponse probablement incomplète) : aucune fiche n’a été dépubliée. La prochaine mise à jour s’en chargera.' }] : []),
         ...(r.createdList.length ? [{ type: 'list' as const, title: 'Fiches ajoutées', items: more(r.createdList, r.created) }] : []),
         ...(r.removedList.length ? [{ type: 'list' as const, title: 'Fiches dépubliées', items: more(r.removedList, r.removed) }] : []),
+        ...(r.sireneClosedList.length ? [{ type: 'list' as const, title: 'Fermées au répertoire SIRENE, dépubliées', items: more(r.sireneClosedList, r.sireneClosed) }] : []),
         ...(r.duplicatesList.length ? [{ type: 'list' as const, title: 'Doublons dépubliés (la fiche d\u2019origine est gardée)', items: more(r.duplicatesList, r.duplicates) }] : []),
         ...(r.republishedList.length ? [{ type: 'list' as const, title: 'Fiches republiées', items: more(r.republishedList, r.republished) }] : []),
-        { type: 'p', text: 'Les fiches Pro, Premium ou revendiquées ne sont jamais modifiées ni dépubliées automatiquement. Les fiches retirées restent dans Admin > Fiches, statut « Dépubliées », avec leur motif.' },
+        { type: 'p', text: 'Une fiche dont le SIRET est connu n\u2019est dépubliée que si le répertoire SIRENE déclare l\u2019établissement fermé. Les fiches Pro, Premium ou revendiquées ne sont jamais modifiées ni dépubliées automatiquement. Les fiches retirées restent dans Admin > Fiches, statut « Dépubliées », avec leur motif.' },
       ],
       cta: { label: 'Voir les fiches dépubliées', url: `${ENV.siteUrl}/admin/fiches?statut=unpublished` },
       reason: `Email envoyé aux administrateurs de ${SITE.fullName} après chaque mise à jour mensuelle.`,

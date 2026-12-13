@@ -33,11 +33,12 @@ if (Astro.request.method === 'POST') {
     audit(user.id, 'fiche.delete', String(fiche.id));
     return Astro.redirect('/compte');
   }
-  const { data, errors: errs } = await parseFicheForm(form, { pro: fiche.certified, premium: fiche.premium, maxPhotos: photoLimit(fiche), current: fiche });
+  const { data, errors: errs, sirene } = await parseFicheForm(form, { pro: fiche.certified, premium: fiche.premium, maxPhotos: photoLimit(fiche), current: fiche, requireSiret: true });
   errors = errs;
   values = { ...fiche, ...data };
   if (!errors.length) {
     const slug = updateFiche(fiche.id, data);
+    if (sirene !== undefined) saveSirene(fiche.id, sirene);
     audit(user.id, 'fiche.update', String(fiche.id));
     if (fiche.status === 'rejected' || fiche.status === 'unpublished') {
       setStatus(fiche.id, 'pending');
@@ -47,6 +48,7 @@ if (Astro.request.method === 'POST') {
     return Astro.redirect(fiche.status === 'published' ? `/${slug}` : `/compte/fiches/${fiche.id}`);
   }
 }
+import { saveSirene } from '../../../../lib/sireneSync';
 ---
 <Base title={`Modifier ${fiche.name} | ${SITE.fullName}`} noindex>
   <div class="wrap narrow">

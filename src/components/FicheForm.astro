@@ -124,7 +124,7 @@ const languages = new Set(v.languages ?? []);
     <div class="row2">
       <label class="field"><span>Téléphone</span><input name="phone" type="tel" maxlength="30" value={v.phone} autocomplete="tel" placeholder="02 31 00 00 00" /></label>
       <label class="field"><span>Email de contact public</span><input name="email" type="email" maxlength="120" value={v.email} placeholder="contact@exemple.fr" /></label>
-      <label class="field"><span>SIRET <small>(facultatif)</small></span><input name="siret" maxlength="17" inputmode="numeric" value={v.siret} placeholder="14 chiffres" /></label>
+      <label class="field"><span>SIRET {admin ? <small>(facultatif)</small> : <small>(obligatoire, vérifié au répertoire SIRENE)</small>}</span><input name="siret" maxlength="17" inputmode="numeric" value={v.siret} placeholder="14 chiffres" required={!admin} /></label>
     </div>
     {!pro && <small class="hint"><Icon name="lock" size={13} /> Le téléphone et l'email sont affichés sur la fiche avec les formules Pro et Premium. Renseignez-les dès maintenant : ils apparaîtront dès l'activation.{upgradeUrl && <> <a href={upgradeUrl}>Choisir une formule</a></>}</small>}
   </fieldset>
