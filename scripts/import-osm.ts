@@ -31,6 +31,8 @@ const dryRun = process.argv.includes('--dry-run');
 const refresh = sync || process.argv.includes('--refresh');
 /** Motif enregistré sur les fiches dépubliées par la mise à jour (pour les republier si elles réapparaissent). */
 const GONE_REASON = 'Établissement disparu d\'OpenStreetMap (mise à jour automatique)';
+/** Motif des doublons retirés (même établissement qu'une autre fiche). */
+const DUP_REASON = 'Doublon d\'une fiche existante (mise à jour automatique)';
 /** Garde-fou : si OSM renvoie nettement moins d'établissements que d'habitude (réponse partielle), rien n'est dépublié. */
 const MIN_RATIO = 0.8;
 
@@ -328,7 +330,25 @@ for (const c of candidates) {
 const protectedRow = (r: { owner_id: number | null; certified: number }) => Boolean(r.owner_id) || Boolean(r.certified);
 const existingOf = (ref: string) => get<{ id: number; owner_id: number | null; certified: number; status: string; reject_reason: string }>(
   `SELECT id, owner_id, ${CERTIFIED_SQL} AS certified, status, reject_reason FROM fiches WHERE source = 'osm' AND source_ref = ?`, ref);
-let created = 0, updated = 0, skipped = 0, republished = 0;
+// Rapprochement par nom et position : un commerce redessiné dans OSM change d'identifiant (nœud → bâtiment), et une
+// fiche créée à la main ou revendiquée peut déjà exister sous un autre identifiant. Même nom (sans accents ni
+// ponctuation) à moins de 250 m, ou même nom et même téléphone dans un rayon de 3 km = même établissement.
+const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const dist = (a: { lat: number | null; lng: number | null }, lat: number, lng: number) =>
+  a.lat == null || a.lng == null ? Infinity : Math.hypot((a.lat - lat) * 111_000, (a.lng - lng) * 111_000 * Math.cos((lat * Math.PI) / 180));
+const digits = (p: string) => (p ?? '').replace(/\D/g, '').slice(-9);
+type Row = { id: number; name: string; city: string; phone: string; lat: number | null; lng: number | null; source: string; source_ref: string; owner_id: number | null; certified: number; status: string; reject_reason: string };
+const rows = all<Row>(`SELECT id, name, city, phone, lat, lng, source, source_ref, owner_id, ${CERTIFIED_SQL} AS certified, status, reject_reason FROM fiches`);
+const byName = new Map<string, Row[]>();
+for (const r of rows) { const k = norm(r.name); if (k) byName.set(k, [...(byName.get(k) ?? []), r]); }
+const twinOf = (name: string, lat: number, lng: number, phone = '', exceptId = 0) => (byName.get(norm(name)) ?? []).filter((r) => {
+  if (r.id === exceptId) return false;
+  const d = dist(r, lat, lng);
+  return d < 250 || (d < 3000 && digits(phone).length === 9 && digits(phone) === digits(r.phone));
+});
+// Établissements encore présents dans OSM (quels que soient leurs horaires ou contacts), hors « disused » / « abandoned ».
+const alive = new Set(elements.filter((e) => e.tags?.name && !e.tags.disused && !e.tags['disused:shop'] && !e.tags.abandoned).map((e) => `${e.type}/${e.id}`));
+let created = 0, updated = 0, skipped = 0, republished = 0, rematched = 0, duplicatesSkipped = 0;
 const createdNames: string[] = [];
 const republishedNames: string[] = [];
 let guard = false;
@@ -365,7 +385,20 @@ tx(() => {
       photos: [],
     };
 
-    const existing = existingOf(c.ref);
+    let existing = existingOf(c.ref);
+    if (!existing) {
+      // Pas d'identifiant connu : établissement déjà présent sous un autre identifiant ou créé à la main ?
+      const twins = twinOf(data.name, c.lat, c.lng, data.phone);
+      if (twins.some((r) => r.source !== 'osm' || protectedRow(r))) { duplicatesSkipped++; continue; }
+      const osmTwin = twins.find((r) => r.source === 'osm' && !alive.has(r.source_ref));
+      if (osmTwin) {
+        // Même fiche, nouvel identifiant OSM : on la reprend (pas de doublon, et elle n'est pas dépubliée).
+        if (!dryRun) run('UPDATE fiches SET source_ref = ? WHERE id = ?', c.ref, osmTwin.id);
+        osmTwin.source_ref = c.ref;
+        rematched++;
+        existing = { id: osmTwin.id, owner_id: osmTwin.owner_id, certified: osmTwin.certified, status: osmTwin.status, reject_reason: osmTwin.reject_reason };
+      }
+    }
     if (existing) {
       // Fiche revendiquée ou Pro / Premium : elle appartient à son propriétaire, on n'écrase plus ses données.
       if (protectedRow(existing)) { skipped++; continue; }
@@ -387,11 +420,46 @@ tx(() => {
 // ---------- 6. Établissements disparus (mise à jour --sync) ----------
 
 let removed: { id: number; name: string; city: string }[] = [];
+let dupRemoved: { id: number; name: string; city: string }[] = [];
 if (sync) {
-  const kept = new Set(candidates.map((c) => c.ref));
+  // Toujours présentes dans OSM (même sans horaires ni contact) : pas des disparitions.
+  const kept = new Set([...candidates.map((c) => c.ref), ...alive]);
+  // Réparation : fiches dépubliées à tort par une mise à jour précédente alors qu'elles sont toujours dans OSM.
+  for (const r of rows.filter((x) => x.status === 'unpublished' && x.reject_reason === GONE_REASON && kept.has(x.source_ref))) {
+    republished++; republishedNames.push(`${r.name} (${r.city})`);
+    if (!dryRun) setStatus(r.id, 'published');
+  }
+  // Réparation : établissement recréé sous un nouvel identifiant OSM alors que son ancienne fiche avait été dépubliée
+  // comme « disparue ». L'ancienne fiche (adresse web d'origine, historique) reprend le nouvel identifiant et est
+  // republiée ; la fiche recréée est dépubliée comme doublon.
+  for (const r of all<Row>(`SELECT id, name, city, phone, lat, lng, source, source_ref, owner_id, ${CERTIFIED_SQL} AS certified, status, reject_reason FROM fiches WHERE source = 'osm' AND status = 'published'`)) {
+    if (protectedRow(r) || r.lat == null || r.lng == null) continue;
+    const old = twinOf(r.name, r.lat, r.lng, r.phone, r.id).find((t) => t.source === 'osm' && t.status === 'unpublished' && t.reject_reason === GONE_REASON && t.id < r.id);
+    if (!old) continue;
+    republished++; republishedNames.push(`${old.name} (${old.city})`);
+    dupRemoved.push(r);
+    old.status = 'published';
+    if (!dryRun) tx(() => {
+      run("UPDATE fiches SET source_ref = '' WHERE id = ?", r.id);
+      run('UPDATE fiches SET source_ref = ? WHERE id = ?', r.source_ref, old.id);
+      setStatus(old.id, 'published');
+      setStatus(r.id, 'unpublished', DUP_REASON);
+    });
+  }
+  const swapped = new Set(dupRemoved.map((r) => r.id));
+  // Doublons créés par l'import face à une fiche manuelle, revendiquée ou Pro / Premium (même nom à moins de 250 m, ou
+  // même téléphone) : dépubliés, la fiche d'origine est gardée. Deux établissements OSM présents ne sont jamais fusionnés
+  // (magasins distincts d'une même enseigne).
+  for (const r of all<Row>(`SELECT id, name, city, phone, lat, lng, source, source_ref, owner_id, ${CERTIFIED_SQL} AS certified, status, reject_reason FROM fiches WHERE source = 'osm' AND status = 'published'`)) {
+    if (protectedRow(r) || r.lat == null || r.lng == null || swapped.has(r.id)) continue;
+    const keeper = twinOf(r.name, r.lat, r.lng, r.phone, r.id).find((t) => t.status === 'published' && (t.source !== 'osm' || protectedRow(t)));
+    if (keeper) dupRemoved.push(r);
+  }
+  if (!dryRun) tx(() => { for (const r of dupRemoved) if (!swapped.has(r.id)) setStatus(r.id, 'unpublished', DUP_REASON); });
   const published = all<{ id: number; name: string; city: string; source_ref: string; owner_id: number | null; certified: number }>(
     `SELECT id, name, city, source_ref, owner_id, ${CERTIFIED_SQL} AS certified FROM fiches WHERE source = 'osm' AND status = 'published'`);
-  const gone = published.filter((r) => !kept.has(r.source_ref) && !protectedRow(r));
+  const dupIds = new Set(dupRemoved.map((r) => r.id));
+  const gone = published.filter((r) => !kept.has(r.source_ref) && !protectedRow(r) && !dupIds.has(r.id));
   // Pro, Premium ou revendiquées absentes d'OSM : laissées en ligne, comptées comme protégées.
   skipped += published.filter((r) => !kept.has(r.source_ref) && protectedRow(r)).length;
   if (published.length && candidates.length < published.length * MIN_RATIO) {
@@ -405,19 +473,21 @@ if (sync) {
 }
 
 const total = get<{ n: number }>("SELECT COUNT(*) AS n FROM fiches WHERE source = 'osm'")!.n;
-const summary = `${created} créées, ${updated} mises à jour, ${republished} republiées, ${removed.length} dépubliées (disparues d'OSM), ${skipped} protégées (revendiquées, Pro ou Premium) · ${total} fiches OSM en base.`;
+const summary = `${created} créées, ${updated} mises à jour (dont ${rematched} au nouvel identifiant OSM), ${republished} republiées, ${removed.length} dépubliées (disparues d'OSM), ${dupRemoved.length} doublons dépubliés, ${duplicatesSkipped} déjà présentes non recréées, ${skipped} protégées (revendiquées, Pro ou Premium) · ${total} fiches OSM en base.`;
 console.log(`${dryRun ? 'Simulation (rien n\'est modifié) : ' : 'Terminé : '}${summary}`);
 if (dryRun) {
   if (createdNames.length) console.log(`\nÀ ajouter :\n  ${createdNames.join('\n  ')}`);
+  if (republishedNames.length) console.log(`\nÀ republier :\n  ${republishedNames.join('\n  ')}`);
+  if (dupRemoved.length) console.log(`\nDoublons à dépublier :\n  ${dupRemoved.map((r) => `${r.name} (${r.city}) #${r.id}`).join('\n  ')}`);
   if (removed.length) console.log(`\nÀ dépublier :\n  ${removed.map((r) => `${r.name} (${r.city}) #${r.id}`).join('\n  ')}`);
 } else {
   run('INSERT INTO audit (user_id, action, target) VALUES (NULL, ?, ?)', sync ? 'import-osm-maj' : 'import-osm', `${created}+${updated}-${removed.length}`);
   // Compte rendu aux administrateurs après chaque mise à jour mensuelle (même sans changement).
   if (sync) {
     const m = osmRefreshReport({
-      created, updated, removed: removed.length, republished, protectedCount: skipped, published: countPublished(), before,
+      created, updated, removed: removed.length, duplicates: dupRemoved.length, republished, protectedCount: skipped, published: countPublished(), before,
       minutes: Math.round((Date.now() - started) / 60000), guard,
-      createdList: createdNames.slice(0, 100), removedList: removed.slice(0, 100).map((r) => `${r.name} (${r.city})`), republishedList: republishedNames.slice(0, 100),
+      createdList: createdNames.slice(0, 100), removedList: removed.slice(0, 100).map((r) => `${r.name} (${r.city})`), duplicatesList: dupRemoved.slice(0, 100).map((r) => `${r.name} (${r.city})`), republishedList: republishedNames.slice(0, 100),
     });
     await notifyAdmins(m.subject, m.content).catch((e) => console.warn(`Email non envoyé : ${(e as Error).message}`));
   }

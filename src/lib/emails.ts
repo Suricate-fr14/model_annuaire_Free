@@ -343,11 +343,11 @@ export const newsExpired = (name: string, f: Fiche): Mail => ({
 // ---------- Administration : mise à jour mensuelle des entreprises (OpenStreetMap) ----------
 
 export interface OsmReport {
-  created: number; updated: number; removed: number; republished: number; protectedCount: number;
+  created: number; updated: number; removed: number; duplicates: number; republished: number; protectedCount: number;
   published: number; before: number; minutes: number;
   /** Rien n'a été dépublié : OSM a renvoyé trop peu d'établissements (réponse partielle). */
   guard: boolean;
-  createdList: string[]; removedList: string[]; republishedList: string[];
+  createdList: string[]; removedList: string[]; duplicatesList: string[]; republishedList: string[];
 }
 
 export const osmRefreshReport = (r: OsmReport): Mail => {
@@ -366,6 +366,7 @@ export const osmRefreshReport = (r: OsmReport): Mail => {
           { label: 'Fiches publiées', value: fr(r.published), trend: `${delta >= 0 ? '+' : ''}${fr(delta)}` },
           { label: 'Nouvelles entreprises', value: fr(r.created) },
           { label: 'Disparues d’OpenStreetMap, dépubliées', value: fr(r.removed) },
+          { label: 'Doublons dépubliés', value: fr(r.duplicates) },
           { label: 'Réapparues, republiées', value: fr(r.republished) },
           { label: 'Fiches mises à jour', value: fr(r.updated) },
           { label: 'Fiches protégées (Pro, Premium, revendiquées)', value: fr(r.protectedCount) },
@@ -373,6 +374,7 @@ export const osmRefreshReport = (r: OsmReport): Mail => {
         ...(r.guard ? [{ type: 'note' as const, tone: 'warn' as const, text: 'OpenStreetMap a renvoyé nettement moins d’établissements que d’habitude (réponse probablement incomplète) : aucune fiche n’a été dépubliée. La prochaine mise à jour s’en chargera.' }] : []),
         ...(r.createdList.length ? [{ type: 'list' as const, title: 'Fiches ajoutées', items: more(r.createdList, r.created) }] : []),
         ...(r.removedList.length ? [{ type: 'list' as const, title: 'Fiches dépubliées', items: more(r.removedList, r.removed) }] : []),
+        ...(r.duplicatesList.length ? [{ type: 'list' as const, title: 'Doublons dépubliés (la fiche d\u2019origine est gardée)', items: more(r.duplicatesList, r.duplicates) }] : []),
         ...(r.republishedList.length ? [{ type: 'list' as const, title: 'Fiches republiées', items: more(r.republishedList, r.republished) }] : []),
         { type: 'p', text: 'Les fiches Pro, Premium ou revendiquées ne sont jamais modifiées ni dépubliées automatiquement. Les fiches retirées restent dans Admin > Fiches, statut « Dépubliées », avec leur motif.' },
       ],
