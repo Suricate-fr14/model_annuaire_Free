@@ -6,7 +6,8 @@
 //   npm run db:fiche -- scripts/fiches/les-conquerants-ifs.json --appliquer   enregistre
 // Option : --id 123 pour viser une fiche existante précise (si plusieurs fiches correspondent).
 //
-// Format du JSON : { match?: { city_slugs: [...], name_like }, owner_email?, plan?: 'pro' | 'premium', days?, rename?, fiche: { ...champs } }
+// Format du JSON : { match?: { city_slugs: [...], name_like }, owner_email?, plan?: 'pro' | 'premium', days?, rename?, fiche: { ...champs },
+//   replaces?: [{ city_slugs: [...], name_like }] }  (« replaces » : fiches remplacées, dépubliées, ex. changement d'enseigne)
 // Une fiche existante garde son nom (donc son adresse web) sauf si « rename » vaut true.
 // Le compte du propriétaire doit exister (inscription sur le site). Coordonnées GPS : géocodées depuis l'adresse si absentes.
 import { readFileSync } from 'node:fs';
@@ -45,6 +46,11 @@ if (existing.length > 1) {
   process.exit(1);
 }
 
+// Fiches remplacées (changement d'enseigne) : dépubliées avec un motif, jamais supprimées.
+const replaced = (spec.replaces ?? []).flatMap((m: { city_slugs: string[]; name_like: string }) => all<{ id: number; name: string; city: string; status: string }>(
+  `SELECT id, name, city, status FROM fiches WHERE city_slug IN (${m.city_slugs.map(() => '?').join(',')}) AND name LIKE ? AND status = 'published'`,
+  ...m.city_slugs, m.name_like));
+
 if (f.lat == null || f.lng == null) {
   const g = await geocode(`${f.street} ${f.postcode} ${f.city}`);
   if (g) { f.lat = g.lat; f.lng = g.lng; } else console.warn('Géocodage impossible : coordonnées GPS actuelles conservées, ou fiche sans carte si elle est nouvelle.');
@@ -62,6 +68,7 @@ if (target && !spec.rename) input.name = target.name;
 console.log(target ? `Mise à jour de la fiche #${target.id} (${target.name})` : 'Création d\'une nouvelle fiche');
 console.log(`  ${input.name} · ${input.category} · ${input.street}, ${input.postcode} ${input.city} · GPS ${input.lat ?? '—'}, ${input.lng ?? '—'}`);
 console.log(`  Propriétaire : ${owner?.email ?? 'aucun'} · Formule : ${spec.plan || 'aucune'}${spec.plan ? ` offerte ${spec.days ? `${spec.days} jours` : 'sans limite'}` : ''}`);
+for (const r of replaced) console.log(`  Remplace (dépubliée) : #${r.id} ${r.name} (${r.city})`);
 if (!apply) { console.log('\nAperçu seulement. Pour enregistrer : ajoutez --appliquer (après npm run -s db:backup).'); process.exit(0); }
 
 const result = tx(() => {
@@ -79,6 +86,7 @@ const result = tx(() => {
     ({ id, slug } = createFiche(input, { ownerId: null, status: 'published', source: 'admin' }));
   }
   if (owner) run('UPDATE fiches SET owner_id = ? WHERE id = ?', owner.id, id);
+  for (const r of replaced) if (r.id !== id) run("UPDATE fiches SET status = 'unpublished', reject_reason = ?, updated_at = datetime('now') WHERE id = ?", `Remplacée par ${input.name}`, r.id);
   return { id, slug };
 });
 // Formule offerte (lib/formula.ts) : « days » = durée en jours, 0 ou absent avec « plan » = sans limite.
