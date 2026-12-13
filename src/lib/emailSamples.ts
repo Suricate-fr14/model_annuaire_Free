@@ -42,6 +42,10 @@ export function emailSamples(): Sample[] {
     s('complete', 'Relances', 'J+3 après mise en ligne, fiche complète à moins de 80 %', E.completeReminder(name, f, Math.min(c.score, 55), c.missing.length ? c.missing : ['vos horaires d’ouverture', 'au moins 3 photos'])),
     s('intent', 'Relances', 'J+2, formule choisie mais non payée', E.intentReminder(name, free, { plan: 'premium', interval: 'year' })),
     s('gift', 'Relances', 'J-7 avant la fin d’une formule offerte', E.giftEnding(name, { ...f, gift_plan: 'premium' }, until)),
+    s('osm', 'Administration', 'Fin de la mise à jour mensuelle des entreprises (aux administrateurs)', E.osmRefreshReport({
+      created: 104, updated: 2977, removed: 37, republished: 2, protectedCount: 41, published: 3082, before: 3013, minutes: 6, guard: false,
+      createdList: ['Original Farmer (Caen)', 'Pomme de Pain (Giberville)'], removedList: ['Boutique Exemple (Caen)'], republishedList: ['Café Démo (Ifs)'],
+    })),
     s('news', 'Relances', 'Actualité terminée depuis moins de 7 jours', E.newsExpired(name, { ...f, news_title: f.news_title || '-10 % en octobre', news_until: new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10) })),
   ];
 }

@@ -339,3 +339,45 @@ export const newsExpired = (name: string, f: Fiche): Mail => ({
     unsubscribe: tipsOff(),
   },
 });
+
+// ---------- Administration : mise à jour mensuelle des entreprises (OpenStreetMap) ----------
+
+export interface OsmReport {
+  created: number; updated: number; removed: number; republished: number; protectedCount: number;
+  published: number; before: number; minutes: number;
+  /** Rien n'a été dépublié : OSM a renvoyé trop peu d'établissements (réponse partielle). */
+  guard: boolean;
+  createdList: string[]; removedList: string[]; republishedList: string[];
+}
+
+export const osmRefreshReport = (r: OsmReport): Mail => {
+  const fr = (n: number) => n.toLocaleString('fr-FR');
+  const delta = r.published - r.before;
+  const more = (list: string[], total: number) => (total > list.length ? [...list, `… et ${fr(total - list.length)} autres`] : list);
+  return {
+    subject: `Mise à jour des entreprises : +${fr(r.created)} fiches, ${fr(r.removed)} dépubliées`,
+    content: {
+      preheader: `${fr(r.published)} fiches publiées après la mise à jour depuis OpenStreetMap.`,
+      title: 'Mise à jour mensuelle des entreprises',
+      greeting: 'Bonjour,',
+      blocks: [
+        { type: 'p', text: `La mise à jour des entreprises depuis OpenStreetMap est terminée (${fr(r.minutes)} min).` },
+        { type: 'stats', title: 'Bilan', rows: [
+          { label: 'Fiches publiées', value: fr(r.published), trend: `${delta >= 0 ? '+' : ''}${fr(delta)}` },
+          { label: 'Nouvelles entreprises', value: fr(r.created) },
+          { label: 'Disparues d’OpenStreetMap, dépubliées', value: fr(r.removed) },
+          { label: 'Réapparues, republiées', value: fr(r.republished) },
+          { label: 'Fiches mises à jour', value: fr(r.updated) },
+          { label: 'Fiches protégées (Pro, Premium, revendiquées)', value: fr(r.protectedCount) },
+        ] },
+        ...(r.guard ? [{ type: 'note' as const, tone: 'warn' as const, text: 'OpenStreetMap a renvoyé nettement moins d’établissements que d’habitude (réponse probablement incomplète) : aucune fiche n’a été dépubliée. La prochaine mise à jour s’en chargera.' }] : []),
+        ...(r.createdList.length ? [{ type: 'list' as const, title: 'Fiches ajoutées', items: more(r.createdList, r.created) }] : []),
+        ...(r.removedList.length ? [{ type: 'list' as const, title: 'Fiches dépubliées', items: more(r.removedList, r.removed) }] : []),
+        ...(r.republishedList.length ? [{ type: 'list' as const, title: 'Fiches republiées', items: more(r.republishedList, r.republished) }] : []),
+        { type: 'p', text: 'Les fiches Pro, Premium ou revendiquées ne sont jamais modifiées ni dépubliées automatiquement. Les fiches retirées restent dans Admin > Fiches, statut « Dépubliées », avec leur motif.' },
+      ],
+      cta: { label: 'Voir les fiches dépubliées', url: `${ENV.siteUrl}/admin/fiches?statut=unpublished` },
+      reason: `Email envoyé aux administrateurs de ${SITE.fullName} après chaque mise à jour mensuelle.`,
+    },
+  };
+};

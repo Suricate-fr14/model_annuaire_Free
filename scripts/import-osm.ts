@@ -11,6 +11,7 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { db, get, all, run, tx } from '../src/lib/db.ts';
 import { createFiche, updateFiche, setStatus, invalidateStats, CERTIFIED_SQL, type FicheInput } from '../src/lib/fiches.ts';
 import { notifyAdmins } from '../src/lib/mail.ts';
+import { osmRefreshReport } from '../src/lib/emails.ts';
 import { parseOsmHours } from '../src/lib/hours.ts';
 import { NETWORKS, normalizeSocial, type Socials } from '../src/lib/social.ts';
 import { categoryExists, categoryName } from '../src/lib/taxonomy.ts';
@@ -276,7 +277,20 @@ function parseCsv(text: string): string[][] {
 
 // ---------- 5. Import ----------
 
-const elements = await fetchOsm();
+const started = Date.now();
+const countPublished = () => get<{ n: number }>("SELECT COUNT(*) AS n FROM fiches WHERE status = 'published'")?.n ?? 0;
+db();
+const before = countPublished();
+let elements: El[];
+try {
+  elements = await fetchOsm();
+} catch (e) {
+  // Mise à jour impossible (serveurs OpenStreetMap indisponibles) : les administrateurs sont prévenus, rien n'est modifié.
+  if (sync && !dryRun) {
+    await notifyAdmins('Mise à jour des entreprises interrompue', `La mise à jour mensuelle depuis OpenStreetMap n'a pas pu télécharger les données :\n\n${String((e as Error)?.message ?? e).slice(0, 500)}\n\nAucune fiche n'a été modifiée. Relancer plus tard : npm run -s db:maj (journal : data/osm-maj.log).`).catch(() => {});
+  }
+  throw e;
+}
 console.log(`${elements.length} objets OSM`);
 
 type Candidate = { ref: string; el: El; category: string; lat: number; lng: number };
@@ -310,13 +324,14 @@ for (const c of candidates) {
   if (m) geo.set(key, { street: geo.get(key)?.street ?? '', postcode: m.postcode, city: m.city });
 }
 
-db();
 // Fiches que l'import ne touche jamais : Pro ou Premium en cours, ou revendiquées par un propriétaire.
 const protectedRow = (r: { owner_id: number | null; certified: number }) => Boolean(r.owner_id) || Boolean(r.certified);
 const existingOf = (ref: string) => get<{ id: number; owner_id: number | null; certified: number; status: string; reject_reason: string }>(
   `SELECT id, owner_id, ${CERTIFIED_SQL} AS certified, status, reject_reason FROM fiches WHERE source = 'osm' AND source_ref = ?`, ref);
 let created = 0, updated = 0, skipped = 0, republished = 0;
 const createdNames: string[] = [];
+const republishedNames: string[] = [];
+let guard = false;
 
 tx(() => {
   for (const c of candidates) {
@@ -358,7 +373,7 @@ tx(() => {
       updateFiche(existing.id, data);
       updated++;
       // Disparue lors d'une mise à jour précédente, de nouveau dans OSM : republiée.
-      if (existing.status === 'unpublished' && existing.reject_reason === GONE_REASON) { setStatus(existing.id, 'published'); republished++; }
+      if (existing.status === 'unpublished' && existing.reject_reason === GONE_REASON) { setStatus(existing.id, 'published'); republished++; republishedNames.push(`${data.name} (${data.city || '?'})`); }
     } else {
       created++;
       createdNames.push(`${data.name} (${data.city || '?'})`);
@@ -377,7 +392,10 @@ if (sync) {
   const published = all<{ id: number; name: string; city: string; source_ref: string; owner_id: number | null; certified: number }>(
     `SELECT id, name, city, source_ref, owner_id, ${CERTIFIED_SQL} AS certified FROM fiches WHERE source = 'osm' AND status = 'published'`);
   const gone = published.filter((r) => !kept.has(r.source_ref) && !protectedRow(r));
+  // Pro, Premium ou revendiquées absentes d'OSM : laissées en ligne, comptées comme protégées.
+  skipped += published.filter((r) => !kept.has(r.source_ref) && protectedRow(r)).length;
   if (published.length && candidates.length < published.length * MIN_RATIO) {
+    guard = true;
     console.warn(`Réponse OSM incomplète (${candidates.length} établissements pour ${published.length} fiches publiées) : aucune fiche dépubliée.`);
   } else {
     removed = gone;
@@ -394,13 +412,13 @@ if (dryRun) {
   if (removed.length) console.log(`\nÀ dépublier :\n  ${removed.map((r) => `${r.name} (${r.city}) #${r.id}`).join('\n  ')}`);
 } else {
   run('INSERT INTO audit (user_id, action, target) VALUES (NULL, ?, ?)', sync ? 'import-osm-maj' : 'import-osm', `${created}+${updated}-${removed.length}`);
-  // Compte rendu aux administrateurs après une mise à jour qui a changé quelque chose.
-  if (sync && (created || removed.length || republished)) {
-    const lines = [
-      `Mise à jour OpenStreetMap : ${summary}`,
-      createdNames.length ? `\nAjoutées :\n${createdNames.slice(0, 100).join('\n')}${createdNames.length > 100 ? '\n…' : ''}` : '',
-      removed.length ? `\nDépubliées (Admin > Fiches, statut « dépubliée » pour les republier si besoin) :\n${removed.slice(0, 100).map((r) => `${r.name} (${r.city})`).join('\n')}${removed.length > 100 ? '\n…' : ''}` : '',
-    ].filter(Boolean).join('\n');
-    await notifyAdmins('Mise à jour des entreprises (OpenStreetMap)', lines).catch((e) => console.warn(`Email non envoyé : ${(e as Error).message}`));
+  // Compte rendu aux administrateurs après chaque mise à jour mensuelle (même sans changement).
+  if (sync) {
+    const m = osmRefreshReport({
+      created, updated, removed: removed.length, republished, protectedCount: skipped, published: countPublished(), before,
+      minutes: Math.round((Date.now() - started) / 60000), guard,
+      createdList: createdNames.slice(0, 100), removedList: removed.slice(0, 100).map((r) => `${r.name} (${r.city})`), republishedList: republishedNames.slice(0, 100),
+    });
+    await notifyAdmins(m.subject, m.content).catch((e) => console.warn(`Email non envoyé : ${(e as Error).message}`));
   }
 }
