@@ -20,7 +20,7 @@ let values: any = { name: Astro.url.searchParams.get('nom') ?? '', city: Astro.u
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
-  const { data, errors: errs, sirene } = await parseFicheForm(form, { pro: false, requireSiret: true });
+  const { data, errors: errs, sirene, siretNote } = await parseFicheForm(form, { pro: false, requireSiret: true });
   errors = errs;
   values = data;
   if (!errors.length && rateLimited(`create:${user.id}`, 10, 24 * 3600e3)) errors.push('Limite de création de fiches atteinte pour aujourd’hui.');
@@ -33,7 +33,7 @@ if (Astro.request.method === 'POST') {
     queueEvent(Astro.cookies, 'create_fiche', { fiche_city: data.city ?? '', wanted_plan: intent?.plan ?? '' });
     if (intent) run('UPDATE fiches SET wanted_plan = ?, wanted_interval = ? WHERE id = ?', intent.plan, intent.interval, id);
     await send(user.email, ficheReceived(user.name, { id, name: data.name }));
-    await notifyAdmins(`Nouvelle fiche à valider : ${data.name}`, `${user.email} a créé la fiche « ${data.name} » (${data.city})${intent ? `, formule souhaitée : ${intentLabel(intent)}` : ''}.\nÀ valider : ${ENV.siteUrl}/admin/fiches/${id}`);
+    await notifyAdmins(`Nouvelle fiche à valider : ${data.name}`, `${user.email} a créé la fiche « ${data.name} » (${data.city})${intent ? `, formule souhaitée : ${intentLabel(intent)}` : ''}.${siretNote ? `\nSIRET ${data.siret} : ${siretNote}.` : ''}\nÀ valider : ${ENV.siteUrl}/admin/fiches/${id}`);
     flash(Astro.cookies, 'ok', intent
       ? `Fiche enregistrée ! Dès sa validation (généralement sous 24 h), nous vous enverrons le lien pour activer la formule ${intentLabel(intent)}.`
       : 'Fiche enregistrée ! Elle sera visible après validation par notre équipe (généralement sous 24 h).');

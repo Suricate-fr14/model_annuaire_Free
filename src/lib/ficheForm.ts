@@ -14,7 +14,7 @@ import { fillCustom } from './seoTemplates.ts';
 const str = (f: FormData, k: string, max = 500) => String(f.get(k) ?? '').trim().slice(0, max);
 
 import { PLANS } from '../config.ts';
-import { siretValid, lookupSiret, type Sirene } from './sirene.ts';
+import { siretValid, lookupSiret, siretStatus, type Sirene } from './sirene.ts';
 import type { Fiche as F } from './fiches.ts';
 
 /** Nombre de photos autorisé selon la formule en cours. */
@@ -35,7 +35,7 @@ export interface ParseOptions {
   requireSiret?: boolean;
 }
 
-export async function parseFicheForm(form: FormData, opts: ParseOptions): Promise<{ data: FicheInput; errors: string[]; sirene?: Sirene | null }> {
+export async function parseFicheForm(form: FormData, opts: ParseOptions): Promise<{ data: FicheInput; errors: string[]; sirene?: Sirene | null; siretNote?: string }> {
   const errors: string[] = [];
   const cur = opts.current;
 
@@ -121,15 +121,20 @@ export async function parseFicheForm(form: FormData, opts: ParseOptions): Promis
   // SIRET : format (clé de contrôle), puis établissement vérifié au répertoire SIRENE quand il change.
   const siret = str(form, 'siret', 20).replace(/\s/g, '');
   let sirene: Sirene | null | undefined;
+  let siretNote = '';
   if (!siret) {
     if (opts.requireSiret) errors.push("Indiquez le SIRET de l'établissement (14 chiffres, sur l'avis de situation INSEE ou sur annuaire-entreprises.data.gouv.fr).");
   } else if (!siretValid(siret)) {
     errors.push('SIRET invalide : vérifiez les 14 chiffres.');
   } else if (siret !== cur?.siret || !cur?.sirene) {
     try {
+      // Jamais bloquant au-delà du format : un SIRET introuvable (création récente) ou fermé est accepté et signalé à
+      // l'admin ; un établissement non diffusible est accepté sans qu'aucune donnée ne soit gardée.
       sirene = await lookupSiret(siret);
-      if (!sirene) errors.push("Ce SIRET est introuvable au répertoire SIRENE (ou non diffusible). Vérifiez-le, ou contactez-nous si votre établissement s'est opposé à la diffusion de ses données.");
-      else if (!sirene.active) errors.push('Ce SIRET correspond à un établissement fermé au répertoire SIRENE : indiquez celui de votre établissement actuel.');
+      if (!sirene) {
+        const st = await siretStatus(siret);
+        siretNote = st === 'active' ? 'établissement actif, non diffusible (aucune donnée publique)' : st === 'closed' ? 'établissement fermé au répertoire SIRENE, à vérifier' : 'SIRET introuvable au répertoire SIRENE, à vérifier';
+      } else if (!sirene.active) siretNote = 'établissement fermé au répertoire SIRENE, à vérifier';
     } catch {
       // Répertoire injoignable : le SIRET (format valide) est accepté, il sera vérifié par la mise à jour mensuelle.
       sirene = undefined;
@@ -239,5 +244,6 @@ export async function parseFicheForm(form: FormData, opts: ParseOptions): Promis
     },
     errors,
     sirene,
+    siretNote,
   };
 }

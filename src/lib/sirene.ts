@@ -98,6 +98,19 @@ export async function lookupSiret(siret: string): Promise<Sirene | null> {
   return null;
 }
 
+/**
+ * État d'un SIRET, y compris pour un établissement non diffusible (seul son état est lu, aucune donnée n'est gardée) :
+ * active, closed, ou unknown (absent du répertoire : création très récente, erreur de saisie). Lève une erreur si
+ * l'API est injoignable.
+ */
+export async function siretStatus(siret: string): Promise<'active' | 'closed' | 'unknown'> {
+  for (const c of await search({ q: siret })) {
+    const e = (c.matching_etablissements ?? []).find((x: any) => x.siret === siret) ?? (c.siege?.siret === siret ? c.siege : null);
+    if (e) return e.etat_administratif === 'A' ? 'active' : 'closed';
+  }
+  return 'unknown';
+}
+
 // ---------- Rattachement d'une fiche ----------
 
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
